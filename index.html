@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wikimap — Toronto Raptors 2018–19 Knowledge Graph</title>
+  <meta
+    name="description"
+    content="An interactive spatial knowledge graph exploring the people, ownership, venues, and milestones of the Toronto Raptors' 2018–19 NBA Championship season."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080F20'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2355D6E8'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <!-- Full-screen starfield canvas (deep midnight navy atmosphere + subtle parallax) -->
+  <canvas id="starfield-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle radial depth vignette to frame the viewport -->
+  <div id="space-vignette" aria-hidden="true"></div>
+
+  <!-- Non-interactive faded monochrome Raptors watermark (stored locally in assets/) -->
+  <div class="bg-watermark" aria-hidden="true">
+    <img src="./assets/raptors-logo.svg" alt="" draggable="false" />
+  </div>
+
+  <!-- Interactive spatial viewport (shared camera transform lives inside) -->
+  <main id="viewport" data-zoom-tier="mid" aria-label="Interactive knowledge graph canvas">
+    <h1 class="sr-only">Wikimap — Toronto Raptors 2018–19 Interactive Knowledge Graph</h1>
+
+    <!-- Single GPU-composited world layer moved via translate3d + scale -->
+    <div id="world">
+      <svg id="edges-layer" width="1" height="1" overflow="visible" aria-hidden="true">
+        <defs>
+          <marker
+            id="arrow-muted"
+            viewBox="0 0 10 10"
+            refX="8.5"
+            refY="5"
+            markerWidth="5"
+            markerHeight="5"
+            orient="auto-start-reverse"
+          >
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="rgba(195, 208, 226, 0.36)" />
+          </marker>
+          <marker
+            id="arrow-active"
+            viewBox="0 0 10 10"
+            refX="8.5"
+            refY="5"
+            markerWidth="5.5"
+            markerHeight="5.5"
+            orient="auto-start-reverse"
+          >
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="rgba(245, 240, 230, 0.92)" />
+          </marker>
+        </defs>
+        <g id="edges-group"></g>
+      </svg>
+
+      <!-- Relationship labels positioned in world coordinates -->
+      <div id="edge-labels-layer" aria-hidden="true"></div>
+
+      <!-- Interactive entity tiles positioned once in world coordinates -->
+      <div id="nodes-layer" role="region" aria-label="Entity tiles"></div>
+    </div>
+  </main>
+
+  <!-- Hover preview tooltip rendered in screen space so text stays razor sharp -->
+  <div id="hover-tooltip" class="hover-tooltip" role="tooltip" aria-hidden="true">
+    <div class="hover-tooltip-meta">
+      <span class="type-dot" id="tooltip-dot"></span>
+      <span id="tooltip-type"></span>
+    </div>
+    <p id="tooltip-text" class="hover-tooltip-text"></p>
+    <span class="hover-tooltip-hint">Click to inspect relationships</span>
+  </div>
+
+  <!-- Frameless minimalist brand & active map label -->
+  <header class="hud-brand" aria-label="Application title">
+    <div class="brand-mark">
+      <span class="brand-star" aria-hidden="true"></span>
+      <span class="brand-name">Wikimap</span>
+    </div>
+    <span class="brand-divider" aria-hidden="true"></span>
+    <span class="brand-dataset">Toronto Raptors · 2018–19</span>
+  </header>
+
+  <!-- Floating quick search control -->
+  <div class="hud-search" role="search">
+    <div class="search-shell">
+      <svg class="search-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.4" />
+        <path d="M10.8 10.8L13.8 13.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+      </svg>
+      <input
+        id="entity-search-input"
+        type="text"
+        placeholder="Search entities…"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Search entities"
+        aria-controls="search-results"
+        aria-expanded="false"
+      />
+      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+    </div>
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+
+  <!-- Bottom-left compact camera controls -->
+  <div class="hud-controls" role="group" aria-label="Map navigation controls">
+    <button id="btn-zoom-out" class="hud-btn" type="button" title="Zoom out (−)" aria-label="Zoom out">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.5 8H12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+    </button>
+    <span id="zoom-readout" class="zoom-readout" aria-live="polite">100%</span>
+    <button id="btn-zoom-in" class="hud-btn" type="button" title="Zoom in (+)" aria-label="Zoom in">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 3.5V12.5M3.5 8H12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+    </button>
+    <span class="hud-sep" aria-hidden="true"></span>
+    <button id="btn-reset-view" class="hud-btn hud-btn-wide" type="button" title="Fit all entities (0)" aria-label="Reset view">
+      Fit
+    </button>
+    <span class="hud-sep" aria-hidden="true"></span>
+    <button id="btn-toggle-labels" class="hud-btn hud-btn-wide" type="button" title="Toggle relationship labels" aria-pressed="true">
+      Labels
+    </button>
+  </div>
+
+  <!-- Subtle bottom-right hint that fades after first interaction -->
+  <p id="hud-hint" class="hud-hint" aria-hidden="true">
+    Drag to pan · Scroll to zoom · Click a tile
+  </p>
+
+  <!-- Floating / docked information windows layer -->
+  <div id="windows-layer" class="windows-layer" aria-live="polite">
+    <div id="snap-preview" class="snap-preview" aria-hidden="true"></div>
+  </div>
+
+  <!-- Tray for minimized windows (hidden until at least one window is minimized) -->
+  <div id="minimized-tray" class="minimized-tray" role="region" aria-label="Minimized windows" hidden></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
