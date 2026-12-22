@@ -4,18 +4,8 @@ An interactive spatial knowledge graph exploring connections between people, org
 
 This first MVP demonstrates the spatial interface using the **Toronto Raptors 2018–19 NBA Championship** season as its sample dataset (19 interconnected entities, 35 directed relationships with source notes, and zero external dependencies).
 
-## How to Run Locally
-
-Because the app uses modern browser ES modules (`type="module"`), serve the folder over a tiny local web server rather than double-clicking `index.html`:
-
-1. Open a terminal inside the `Wikimap` folder.
-2. Run:
-   ```bash
-   python3 -m http.server 8000
-   ```
-3. Open **http://localhost:8000** in your browser.
-
-*(Alternative if you prefer Node.js: `npx serve .`)*
+## Try it out here:
+https://ashhadd7.github.io/Wikimap/
 
 ## Controls
 
