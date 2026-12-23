@@ -15,7 +15,6 @@
 
 const MIN_WIDTH = 280;
 const MIN_HEIGHT = 200;
-const DEFAULT_DOCK_WIDTH = 310;
 const DOCK_MARGIN = 0;
 const SNAP_GAP = 12;
 
@@ -73,15 +72,24 @@ export function createWindowManager({
   onOpenEntitiesChange,
   onLayoutChange,
 }) {
-  const TAB_H = 40;
-  let collapsed = false;
-  const tabsEl = document.createElement('nav');
-  tabsEl.className = 'drawer-tabs';
-  windowsLayerEl.appendChild(tabsEl);
+  const SIDES = ['left', 'right'];
+  const collapsed = { left: false, right: false };
+  const toggles = {};
+  for (const side of SIDES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `drawer-toggle is-${side}`;
+    btn.hidden = true;
+    btn.onclick = () => { collapsed[side] = !collapsed[side]; syncDrawer(); };
+    windowsLayerEl.appendChild(btn);
+    toggles[side] = btn;
+  }
+  const sideOf = (win) => win.snapZone.split('-')[0];
+  const docked = (side) => [...windows.values()].filter((x) => x.snapZone && !x.minimized && !x.maximized && sideOf(x) === side);
   const windows = new Map(); // id -> state object
   let topZ = 100;
   let cascadeIndex = 0;
-  let rightDockWidth = DEFAULT_DOCK_WIDTH;
+  let dockWidth = Infinity; // default: the widest allowed
   let highlightedId = null;
 
   function notifyOpenChange() {
@@ -101,17 +109,28 @@ export function createWindowManager({
     return Math.max(MIN_WIDTH, Math.min(680, window.innerWidth - 180));
   }
 
-  function getSnapRect(zone, widthOverride = rightDockWidth) {
+  function getSnapRect(zone) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const w = clamp(widthOverride, MIN_WIDTH, Math.min(getMaxDockWidth(), vw - 28));
-    return { x: vw - w, y: TAB_H, w, h: vh - TAB_H };
+    const [side, part] = zone.split('-');
+    const other = side === 'left' ? 'right' : 'left';
+    let w = clamp(dockWidth, MIN_WIDTH, getMaxDockWidth());
+    // With panels on both sides, leave room for the sphere between them
+    if (docked(other).length && !collapsed[other]) w = Math.min(w, Math.max(MIN_WIDTH, (vw - 480) / 2));
+    const x = side === 'left' ? 0 : vw - w;
+    const half = Math.floor(vh / 2);
+    if (part === 'top') return { x, y: 0, w, h: half };
+    if (part === 'bottom') return { x, y: half, w, h: vh - half };
+    return { x, y: 0, w, h: vh };
   }
 
   function detectSnapZone(clientX, clientY) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    return clientX >= window.innerWidth - 56 ? 'right-full' : null;
+    const side = clientX <= 56 ? 'left' : clientX >= window.innerWidth - 56 ? 'right' : null;
+    if (!side) return null;
+    const share = clientY / window.innerHeight;
+    return `${side}-${share < 0.28 ? 'top' : share > 0.72 ? 'bottom' : 'full'}`;
   }
 
   function showSnapPreview(zone) {
@@ -137,7 +156,7 @@ export function createWindowManager({
     const offset = (cascadeIndex % 6) * step;
     cascadeIndex += 1;
 
-    const baseRight = hasRightPanel() ? rightDockWidth + DOCK_MARGIN + 24 : DOCK_MARGIN;
+    const baseRight = hasRightPanel() ? dockWidth + DOCK_MARGIN + 24 : DOCK_MARGIN;
     const preferredX = vw - baseRight - w - offset;
     const x = clamp(preferredX, 24, Math.max(24, vw - w - 24));
     const y = clamp(72 + offset, 64, Math.max(64, vh - h - 24));
@@ -210,7 +229,17 @@ export function createWindowManager({
       win.maximized = false;
     }
 
-    collapsed = false;
+    const [side, part] = zone.split('-');
+    for (const other of docked(side)) {
+      if (other.id === win.id) continue;
+      const otherPart = other.snapZone.split('-')[1];
+      if (part !== 'full' && otherPart === 'full') {
+        other.snapZone = `${side}-${part === 'top' ? 'bottom' : 'top'}`;
+      } else if (part === 'full' || part === otherPart) {
+        detachWindow(other);
+      }
+    }
+    collapsed[side] = false;
     win.snapZone = zone;
     win.rect = getSnapRect(zone);
     applyRect(win, win.rect, { animate });
@@ -235,41 +264,22 @@ export function createWindowManager({
     bringToFront(win);
   }
 
-  const docked = () => [...windows.values()].filter((x) => x.snapZone && !x.minimized && !x.maximized);
-
-  // All docked entities share one drawer, shown as tabs
   function syncDrawer() {
-    const list = docked();
-    const active = [...list].sort((a, b) => b.zIndex - a.zIndex)[0];
-    for (const x of windows.values()) x.el.style.display = list.includes(x) && (x !== active || collapsed) ? 'none' : '';
-    tabsEl.hidden = !list.length;
-    tabsEl.classList.toggle('is-collapsed', collapsed);
-    tabsEl.style.width = collapsed ? '' : `${active?.rect.w ?? rightDockWidth}px`;
-    tabsEl.innerHTML = '';
-    const toggle = document.createElement('button');
-    toggle.className = 'drawer-toggle';
-    toggle.textContent = collapsed ? '‹' : '›';
-    toggle.setAttribute('aria-label', collapsed ? 'Open panel' : 'Collapse panel');
-    toggle.onclick = () => { collapsed = !collapsed; syncDrawer(); };
-    tabsEl.appendChild(toggle);
-    for (const x of collapsed ? [] : list) {
-      const tab = document.createElement('button');
-      tab.className = x === active ? 'drawer-tab is-active' : 'drawer-tab';
-      tab.textContent = x.title;
-      tab.title = 'Click to view, drag out to float';
-      tab.onclick = () => bringToFront(x);
-      tab.onpointerdown = (down) => {
-        const move = (e) => {
-          if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 30) return;
-          stop();
-          x.rect = { x: Math.max(8, e.clientX - 160), y: Math.max(8, e.clientY - 18), w: 330, h: 440 };
-          detachWindow(x, { offset: false });
-        };
-        const stop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', stop); };
-        addEventListener('pointermove', move);
-        addEventListener('pointerup', stop);
-      };
-      tabsEl.appendChild(tab);
+    for (const side of SIDES) {
+      const list = docked(side);
+      for (const x of list) {
+        x.rect = getSnapRect(x.snapZone);
+        applyRect(x);
+      }
+      const btn = toggles[side];
+      btn.hidden = !list.length;
+      const open = !collapsed[side];
+      btn.style[side] = open && list.length ? `${list[0].rect.w}px` : '0px';
+      btn.textContent = (side === 'right') === open ? '›' : '‹';
+      btn.setAttribute('aria-label', open ? 'Collapse panel' : 'Open panel');
+    }
+    for (const x of windows.values()) {
+      x.el.style.display = x.snapZone && collapsed[sideOf(x)] ? 'none' : '';
     }
     onLayoutChange?.();
   }
@@ -370,6 +380,7 @@ export function createWindowManager({
   }
 
   function toggleDock(win) {
+    win.pinned = true;
     if (win.maximized) {
       win.maximized = false;
     }
@@ -435,6 +446,7 @@ export function createWindowManager({
       const startRect = { ...win.rect };
       const pointerRatioX = clamp((startX - startRect.x) / Math.max(1, startRect.w), 0.15, 0.85);
       let detachedDuringDrag = false;
+      win.pinned = true;
       let activeSnapZone = null;
 
       headerEl.setPointerCapture?.(event.pointerId);
@@ -521,19 +533,11 @@ export function createWindowManager({
 
           // Resizing the left edge of a right-side snapped/docked panel
           // resizes it horizontally while keeping its right edge anchored!
-          if (startedSnappedZone && dir === 'w') {
+          if (startedSnappedZone && dir === (startedSnappedZone.startsWith('left') ? 'e' : 'w')) {
             const maxW = getMaxDockWidth();
-            const newW = clamp(startRect.w - dx, MIN_WIDTH, maxW);
-            rightDockWidth = newW;
-            win.rect = getSnapRect(startedSnappedZone, newW);
-            applyRect(win);
-            // Keep a companion snapped half-panel aligned horizontally too
-            for (const other of windows.values()) {
-              if (other.id !== win.id && other.snapZone) {
-                other.rect = getSnapRect(other.snapZone, newW);
-                applyRect(other);
-              }
-            }
+            const newW = clamp(startRect.w + (dir === 'e' ? dx : -dx), MIN_WIDTH, maxW);
+            dockWidth = newW;
+            syncDrawer();
             return;
           }
 
@@ -589,6 +593,9 @@ export function createWindowManager({
   }
 
   async function openEntity(id) {
+    for (const x of [...windows.values()]) {
+      if (x.id !== id && !x.pinned && !x.minimized) closeWindow(x.id);
+    }
     // If already open, restore (if minimized) and focus it
     if (windows.has(id)) {
       const existing = windows.get(id);
@@ -604,8 +611,8 @@ export function createWindowManager({
     const data = await getEntityDetails(id);
     if (!data) return;
 
-    const initialSnapZone = 'right-full';
-    collapsed = false;
+    const initialSnapZone = !docked('right').length ? 'right-full' : !docked('left').length ? 'left-full' : null;
+    if (initialSnapZone) collapsed[initialSnapZone.split('-')[0]] = false;
     const rect = initialSnapZone ? getSnapRect(initialSnapZone) : getCascadeRect();
 
     const handlesHtml = RESIZE_DIRECTIONS.map(
@@ -736,8 +743,14 @@ export function createWindowManager({
     openEntity,
     closeWindow,
     setHighlightedEntity,
-    getDockSpace: () => (!collapsed && window.innerWidth > 900 && docked().length ? rightDockWidth : 0),
-    getRightDockWidth: () => rightDockWidth,
+    getDockSpace: () => {
+      const space = (side) => {
+        const list = docked(side);
+        return list.length && !collapsed[side] && window.innerWidth > 900 ? list[0].rect.w : 0;
+      };
+      return { l: space('left'), r: space('right') };
+    },
+    getRightDockWidth: () => dockWidth,
     destroy() {
       window.removeEventListener('resize', handleViewportResize);
     },

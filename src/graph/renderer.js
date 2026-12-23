@@ -76,6 +76,8 @@ export function createGraphRenderer({
   const curves = [];
   let grid = null;
   let limb = null;
+  let fieldEl = null;
+  let polesEl = null;
 
   const SECONDARY_CATEGORIES = new Set(['business', 'transaction']);
 
@@ -84,7 +86,9 @@ export function createGraphRenderer({
     curves.length = 0;
     grid = createSvgElement('path', { class: 'ball-grid' });
     limb = createSvgElement('circle', { class: 'ball-limb' });
-    edgesGroupEl.append(limb, grid);
+    fieldEl = createSvgElement('path', { class: 'earth-field' });
+    polesEl = createSvgElement('path', { class: 'earth-poles' });
+    edgesGroupEl.append(limb, grid, fieldEl, polesEl);
     edgeLabelsEl.innerHTML = '';
     nodesLayerEl.innerHTML = '';
 
@@ -205,7 +209,29 @@ export function createGraphRenderer({
     }),
   ];
 
+  const fieldLines = [1.6, 2.3].flatMap((L) => Array.from({ length: 6 }, (_, i) => {
+    const phi = (i * Math.PI) / 3;
+    const start = Math.asin(Math.sqrt(1 / L));
+    return Array.from({ length: 30 }, (_, k) => {
+      const t = start + ((Math.PI - 2 * start) * k) / 29;
+      const d = L * Math.sin(t) ** 2;
+      return [d * Math.sin(t) * Math.sin(phi), d * Math.cos(t), d * Math.sin(t) * Math.cos(phi)];
+    });
+  }));
+  const xy = (p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+
+  function drawEarth(view) {
+    fieldEl.style.opacity = view.field;
+    polesEl.style.opacity = view.poles;
+    fieldEl.setAttribute('d', view.field ? fieldLines.map((l) => `M${l.map((v) => xy(project(v, view))).join('L')}`).join('') : '');
+    polesEl.setAttribute('d', view.poles ? [-1, 1].map((s) => {
+      const tip = project([0, s * 1.35, 0], view);
+      return `M${xy(project([0, s, 0], view))}L${xy(tip)}m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0`;
+    }).join('') : '');
+  }
+
   function update(view) {
+    drawEarth(view);
     const vec = new Map();
     for (const [id, el] of nodeEls) {
       const { v } = toSphere(nodePositions.get(id));

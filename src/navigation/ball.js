@@ -14,5 +14,7 @@ export function project([x, y, z], view) {
   const sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
   const x1 = x * cy - z * sy;
   const z1 = x * sy + z * cy;
-  return { x: view.cx + view.r * x1, y: view.cy + view.r * (y * cp - z1 * sp), z: y * sp + z1 * cp };
+  const y1 = y * cp - z1 * sp;
+  const sr = Math.sin(view.roll), cr = Math.cos(view.roll);
+  return { x: view.cx + view.r * (x1 * cr - y1 * sr), y: view.cy + view.r * (x1 * sr + y1 * cr), z: y * sp + z1 * cp };
 }

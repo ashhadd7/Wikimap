@@ -66,9 +66,12 @@ function init() {
   let windowManager = null;
   const camera = createCamera({
     viewportEl,
-    getDockSpace: () => windowManager?.getDockSpace() ?? 0,
+    getDockSpace: () => windowManager?.getDockSpace() ?? { l: 0, r: 0 },
     onUpdate(view) {
       renderer.update(view);
+      document.body.classList.toggle('two-panels', view.dl > 100 && view.dr > 100);
+      document.documentElement.style.setProperty('--dl', `${Math.round(view.dl)}px`);
+      document.documentElement.style.setProperty('--dr', `${Math.round(view.dr)}px`);
       starfield.setCameraOffset(-view.yaw * 320, view.pitch * 320);
       zoomReadoutEl.textContent = `${Math.round(view.zoom * 100)}%`;
       tileInteractions?.syncTooltipPosition();
