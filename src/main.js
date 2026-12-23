@@ -163,8 +163,8 @@ function init() {
   });
 
   btnToggleLabels.addEventListener('click', () => {
-    const nextHidden = viewportEl.classList.toggle('labels-hidden');
-    btnToggleLabels.setAttribute('aria-pressed', String(!nextHidden));
+    const showAll = viewportEl.classList.toggle('labels-all');
+    btnToggleLabels.setAttribute('aria-pressed', String(showAll));
   });
 
   // Keyboard navigation shortcuts

@@ -116,7 +116,9 @@ export function createWindowManager({
     const other = side === 'left' ? 'right' : 'left';
     let w = clamp(dockWidth, MIN_WIDTH, getMaxDockWidth());
     // With panels on both sides, leave room for the sphere between them
-    if (docked(other).length && !collapsed[other]) w = Math.min(w, Math.max(MIN_WIDTH, (vw - 480) / 2));
+    if (dockWidth === Infinity && docked(other).length && !collapsed[other]) {
+      w = Math.min(w, Math.max(MIN_WIDTH, (vw - vh * 0.92 - 40) / 2));
+    }
     const x = side === 'left' ? 0 : vw - w;
     const half = Math.floor(vh / 2);
     if (part === 'top') return { x, y: 0, w, h: half };
