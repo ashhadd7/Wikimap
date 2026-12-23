@@ -12,7 +12,7 @@
  */
 
 import { getGraphOverview, getEntityDetails } from './data/dataProvider.js';
-import { getGraphBounds } from './graph/layout.js';
+import { computeLayout, getGraphBounds } from './graph/layout.js';
 import { createGraphRenderer } from './graph/renderer.js';
 import { createCamera } from './navigation/camera.js';
 import { createTileInteractions } from './interactions/tiles.js';
@@ -43,6 +43,7 @@ function init() {
 
   // 1. Load lightweight graph metadata
   const { nodes, edges } = getGraphOverview();
+  computeLayout(nodes, edges);
 
   // 2. Initialize deep midnight starfield
   const starfield = createStarfield(starfieldCanvas);
@@ -65,6 +66,7 @@ function init() {
     viewportEl,
     worldEl,
     onUpdate({ tx, ty, scale }) {
+      renderer.update({ tx, ty, scale });
       starfield.setCameraOffset(tx, ty);
       zoomReadoutEl.textContent = `${Math.round(scale * 100)}%`;
       tileInteractions?.syncTooltipPosition();

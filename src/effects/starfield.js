@@ -1,7 +1,7 @@
 /**
  * Lightweight HTML5 Canvas Starfield — Midnight Space Edition
  *
- * Renders a layered deep-midnight starfield (#080F20) with varied star sizes,
+ * Renders a layered deep-midnight starfield (#0a0a0c) with varied star sizes,
  * brightness, occasional cyan/lavender tints, multi-depth parallax tied to
  * the shared camera, and gentle twinkling. Designed for integrated graphics:
  * uses fast fillRect/arc calls without blur filters, respects reduced motion,
@@ -34,8 +34,8 @@ export function createStarfield(canvas) {
     if (roll < 0.44) return [242, 246, 255]; // cool starlight white
     if (roll < 0.68) return [205, 221, 246]; // pale ice-blue
     if (roll < 0.80) return [172, 190, 220]; // muted slate-blue
-    if (roll < 0.91) return [85, 214, 232];  // subtle cyan (#55D6E8)
-    return [169, 154, 255];                  // subtle lavender (#A99AFF)
+    if (roll < 0.91) return [242, 242, 242];  // subtle cyan (#f2f2f2)
+    return [168, 168, 176];                  // subtle lavender (#a8a8b0)
   }
 
   function createStars(count) {
@@ -110,7 +110,7 @@ export function createStarfield(canvas) {
 
   function render(now) {
     // Deep midnight navy canvas base
-    ctx.fillStyle = '#080F20';
+    ctx.fillStyle = '#0a0a0c';
     ctx.fillRect(0, 0, width, height);
 
     const t = now * 0.001;

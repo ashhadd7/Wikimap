@@ -12,6 +12,8 @@
  *   • Zero continuous background loop: rAF shuts down completely once settled.
  */
 
+import { project } from './ball.js';
+
 const MIN_SCALE = 0.24;
 const MAX_SCALE = 2.4;
 const FAR_THRESHOLD = 0.38;
@@ -65,8 +67,6 @@ export function createCamera({ viewportEl, worldEl, onUpdate, onFirstInteract })
   }
 
   function applyTransform() {
-    // Round minimally for smooth motion while keeping the single shared transform
-    worldEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
     updateZoomTier();
     onUpdate?.({ tx, ty, scale });
   }
@@ -79,8 +79,8 @@ export function createCamera({ viewportEl, worldEl, onUpdate, onFirstInteract })
       ty += velY;
       targetTx = tx;
       targetTy = ty;
-      velX *= 0.88;
-      velY *= 0.88;
+      velX *= 0.92;
+      velY *= 0.92;
       keepGoing = true;
     } else if (!isPanning) {
       velX = 0;
@@ -291,10 +291,7 @@ export function createCamera({ viewportEl, worldEl, onUpdate, onFirstInteract })
   }
 
   function worldToScreen(worldX, worldY) {
-    return {
-      x: tx + worldX * scale,
-      y: ty + worldY * scale,
-    };
+    return project(tx + worldX * scale, ty + worldY * scale);
   }
 
   viewportEl.addEventListener('wheel', handleWheel, { passive: false });
@@ -302,6 +299,8 @@ export function createCamera({ viewportEl, worldEl, onUpdate, onFirstInteract })
   window.addEventListener('pointermove', handlePointerMove);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
+
+  window.addEventListener('resize', applyTransform);
 
   return {
     fitBounds,

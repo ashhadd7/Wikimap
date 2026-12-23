@@ -1,90 +1,85 @@
 /**
- * Static Constellation Layout for the Raptors 2018–19 Knowledge Graph
- *
- * Uses carefully balanced static coordinates rather than a continuously
- * running physics simulation. The Raptors organization forms a cohesive
- * inner constellation, while external entities (NBA, San Antonio Spurs,
- * Golden State Warriors) sit noticeably farther out so the distinction
- * between the franchise ecosystem and the wider league is immediately clear.
+ * Automatic force-directed layout, computed once on load. The best-connected
+ * entity starts in the middle; linked entities pull together, all others push apart.
+ * Suitable for a few hundred nodes.
  */
+export const NODE_POSITIONS = {};
+export const EDGE_CURVES = {};
 
-export const NODE_POSITIONS = {
-  // Inner Raptors cluster — Central hubs
-  'toronto-raptors': { x: 0, y: 0 },
-  'raptors-2019-championship': { x: 320, y: 5 },
+export function computeLayout(nodes, edges) {
+  const degree = new Map(nodes.map((n) => [n.id, 0]));
+  for (const e of edges) {
+    degree.set(e.from, degree.get(e.from) + 1);
+    degree.set(e.to, degree.get(e.to) + 1);
+  }
+  // Deterministic spiral start, so the map looks the same on every visit
+  const pts = [...nodes]
+    .sort((a, b) => degree.get(b.id) - degree.get(a.id))
+    .map((n, i) => ({ id: n.id, x: 160 * Math.sqrt(i) * Math.cos(i * 2.4), y: 120 * Math.sqrt(i) * Math.sin(i * 2.4) }));
+  const byId = new Map(pts.map((p) => [p.id, p]));
+  const STEPS = 400;
 
-  // Inner Raptors cluster — Corporate, ownership & venue (North)
-  mlse: { x: -235, y: -230 },
-  'rogers-communications': { x: -535, y: -280 },
-  'bell-canada': { x: -515, y: -55 },
-  'scotiabank-arena': { x: 75, y: -240 },
-  scotiabank: { x: 75, y: -420 },
+  for (let step = 0; step < STEPS; step++) {
+    const heat = 1 - step / STEPS;
+    const moves = new Map(pts.map((p) => [p, { x: -p.x * 0.01, y: -p.y * 0.025 }]));
+    const push = (p, fx, fy) => { const m = moves.get(p); m.x += fx; m.y += fy; };
 
-  // Inner Raptors cluster — Front office (West)
-  'masai-ujiri': { x: -320, y: 130 },
-
-  // Inner Raptors cluster — Coaching, Finals MVP & championship core (South)
-  'nick-nurse': { x: -85, y: 215 },
-  'kawhi-leonard': { x: -250, y: 365 },
-  'nba-finals-mvp-2019': { x: -20, y: 475 },
-  'kyle-lowry': { x: 160, y: 220 },
-  'pascal-siakam': { x: 385, y: 215 },
-  'fred-vanvleet': { x: 605, y: 235 },
-  'marc-gasol': { x: 240, y: 390 },
-  'serge-ibaka': { x: 475, y: 380 },
-
-  // Wider NBA ecosystem — Placed far outside the central Raptors cluster
-  // (NBA sits in the upper-right sky, well away from the geometric center of teams)
-  nba: { x: 890, y: -495 },
-  'golden-state-warriors': { x: 1095, y: 25 },
-  'san-antonio-spurs': { x: -1045, y: 325 },
-};
-
-/**
- * Curvature overrides (perpendicular offset in world px) so long external
- * connections and nearby edges sweep cleanly around intermediate tiles.
- */
-export const EDGE_CURVES = {
-  'spurs-nba': -760, // High orbital league arc soaring clear of the inner cluster
-  'raptors-nba': -24,
-  'championship-nba': 34,
-  'gsw-nba': 55,
-  'rogers-raptors-media': 42,
-  'bell-raptors-media': 24,
-  'kawhi-spurs': -28,
-  'kawhi-raptors': -90,
-  'kawhi-championship': -86,
-  'raptors-mlse': -20,
-  'arena-mlse': -28,
-  'championship-arena': 22,
-  'masai-spurs': -24,
-  'nurse-championship': -34,
-  'mvp-championship': 58,
-  'championship-gsw': -12,
-};
-
-/**
- * Computes the world-space bounding box enclosing all nodes plus generous
- * padding for tile dimensions so `fitBounds` frames the whole map cleanly.
- */
-export function getGraphBounds() {
-  const coords = Object.values(NODE_POSITIONS);
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  for (const { x, y } of coords) {
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[i].x - pts[j].x;
+        const dy = (pts[i].y - pts[j].y) * 1.8; // tiles are wider than tall
+        const d2 = Math.max(400, dx * dx + dy * dy);
+        const f = 7000 / d2;
+        push(pts[i], dx * f, (dy * f) / 1.8);
+        push(pts[j], -dx * f, (-dy * f) / 1.8);
+      }
+    }
+    for (const e of edges) {
+      const a = byId.get(e.from);
+      const b = byId.get(e.to);
+      const dx = b.x - a.x;
+      const dy = (b.y - a.y) * 1.8;
+      const d = Math.hypot(dx, dy) || 1;
+      // Weaker pull on busy hubs keeps them from collapsing into a knot
+      const f = ((d - 180) / d) * 0.12 / Math.sqrt(Math.min(degree.get(e.from), degree.get(e.to)));
+      push(a, dx * f, (dy * f) / 1.8);
+      push(b, -dx * f, (-dy * f) / 1.8);
+    }
+    for (const [p, m] of moves) {
+      const len = Math.hypot(m.x, m.y) || 1;
+      const k = Math.min(len, 30 * heat) / len;
+      p.x += m.x * k;
+      p.y += m.y * k;
+    }
   }
 
+  // Final pass: separate any tiles that still overlap
+  for (let pass = 0; pass < 60; pass++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i];
+        const b = pts[j];
+        const ox = 240 - Math.abs(a.x - b.x);
+        const oy = 100 - Math.abs(a.y - b.y);
+        if (ox <= 0 || oy <= 0) continue;
+        const axis = ox / 240 < oy / 100 ? 'x' : 'y';
+        const shift = ((axis === 'x' ? ox : oy) / 2) * (a[axis] < b[axis] ? -1 : 1);
+        a[axis] += shift;
+        b[axis] -= shift;
+      }
+    }
+  }
+  for (const p of pts) NODE_POSITIONS[p.id] = { x: p.x, y: p.y };
+}
+
+export function getGraphBounds() {
+  const all = Object.values(NODE_POSITIONS);
+  const xs = all.map((p) => p.x);
+  const ys = all.map((p) => p.y);
   return {
-    minX: minX - 135,
-    maxX: maxX + 135,
-    minY: minY - 90,
-    maxY: maxY + 80,
+    minX: Math.min(...xs) - 135,
+    maxX: Math.max(...xs) + 135,
+    minY: Math.min(...ys) - 90,
+    maxY: Math.max(...ys) + 80,
   };
 }

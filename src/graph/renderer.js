@@ -9,6 +9,8 @@
 
 import { NODE_POSITIONS, EDGE_CURVES } from './layout.js';
 
+import { project } from '../navigation/ball.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function createSvgElement(tag, attrs = {}) {
@@ -47,7 +49,17 @@ function buildEdgeGeometry(fromPos, toPos, bend = 0) {
       ? `M ${fromPos.x} ${fromPos.y} L ${toPos.x} ${toPos.y}`
       : `M ${fromPos.x} ${fromPos.y} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${toPos.x} ${toPos.y}`;
 
-  return { d, labelX, labelY };
+  // Points along the curve, so it can be bent over the ball each frame
+  const points = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    const a = (1 - t) ** 2;
+    const b = 2 * (1 - t) * t;
+    const c = t * t;
+    points.push([a * fromPos.x + b * ctrlX + c * toPos.x, a * fromPos.y + b * ctrlY + c * toPos.y]);
+  }
+
+  return { d, labelX, labelY, points };
 }
 
 export function createGraphRenderer({
@@ -61,11 +73,16 @@ export function createGraphRenderer({
   const edgeEls = new Map();
   const labelEls = new Map();
   const nodePositions = new Map();
+  const curves = [];
+  let grid = null;
 
   const SECONDARY_CATEGORIES = new Set(['business', 'transaction']);
 
   function render() {
     edgesGroupEl.innerHTML = '';
+    curves.length = 0;
+    grid = createSvgElement('path', { class: 'ball-grid' });
+    edgesGroupEl.appendChild(grid);
     edgeLabelsEl.innerHTML = '';
     nodesLayerEl.innerHTML = '';
 
@@ -78,7 +95,7 @@ export function createGraphRenderer({
       if (!fromPos || !toPos) continue;
 
       const bend = EDGE_CURVES[edge.id] ?? 0;
-      const { d, labelX, labelY } = buildEdgeGeometry(fromPos, toPos, bend);
+      const { d, labelX, labelY, points } = buildEdgeGeometry(fromPos, toPos, bend);
 
       const path = createSvgElement('path', {
         d,
@@ -92,6 +109,7 @@ export function createGraphRenderer({
 
       edgesGroupEl.appendChild(path);
       edgeEls.set(edge.id, path);
+      curves.push({ path, points, edgeId: edge.id, labelX, labelY });
 
       const labelEl = document.createElement('span');
       labelEl.className = 'edge-label';
@@ -149,6 +167,52 @@ export function createGraphRenderer({
     nodesLayerEl.appendChild(nodeFragment);
   }
 
+  function place(el, x, y, scale) {
+    const p = project(x, y);
+    const tiny = scale * p.depth < 0.1;
+    el.style.visibility = tiny ? 'hidden' : '';
+    if (tiny) return p;
+    el.style.left = `${p.x.toFixed(1)}px`;
+    el.style.top = `${p.y.toFixed(1)}px`;
+    el.style.scale = (scale * (0.3 + 0.7 * p.depth)).toFixed(3);
+    el.style.filter = `brightness(${(0.45 + 0.55 * p.depth).toFixed(2)})`;
+    return p;
+  }
+
+  const line = (pts) =>
+    pts.map(([x, y], i) => {
+      const p = project(x, y);
+      return `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+    }).join('');
+
+  /** Redraws everything on the ball for the current camera state. */
+  function update({ tx, ty, scale }) {
+    const toScreen = ([x, y]) => [tx + x * scale, ty + y * scale];
+    for (const [id, el] of nodeEls) {
+      const pos = nodePositions.get(id);
+      place(el, ...toScreen([pos.x, pos.y]), scale);
+    }
+    for (const { path, points, edgeId, labelX, labelY } of curves) {
+      path.setAttribute('d', line(points.map(toScreen)));
+      const label = labelEls.get(edgeId);
+      const p = place(label, ...toScreen([labelX, labelY]), scale);
+      label.classList.toggle('is-far', p.depth < 0.95 || scale < 0.7);
+    }
+
+    // Surface grid: rolls with the drag, which is what sells the ball
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const gap = Math.max(90, 220 * scale);
+    let d = '';
+    for (let x = (tx % gap) - gap * Math.ceil(w / gap); x < 2 * w; x += gap) {
+      d += line(Array.from({ length: 33 }, (_, i) => [x, -h + (i * 3 * h) / 32]));
+    }
+    for (let y = (ty % gap) - gap * Math.ceil(h / gap); y < 2 * h; y += gap) {
+      d += line(Array.from({ length: 33 }, (_, i) => [-w + (i * 3 * w) / 32, y]));
+    }
+    grid.setAttribute('d', d);
+  }
+
   /**
    * Highlights a focus node, its direct neighbors, and connecting edges
    * while gently receding unrelated elements. Pass null to reset.
@@ -204,6 +268,7 @@ export function createGraphRenderer({
 
   return {
     render,
+    update,
     setHighlight,
     setSelectedEntities,
     pulseNode,
