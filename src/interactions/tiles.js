@@ -133,7 +133,7 @@ export function createTileInteractions({
     if (!node) return;
 
     hoveredId = id;
-    applyHighlight(id);
+    if (!persistentId) applyHighlight(id);
     showTooltip(node, tileEl);
   }
 
@@ -147,9 +147,7 @@ export function createTileInteractions({
 
   function setPersistentHighlight(id) {
     persistentId = id || null;
-    if (!hoveredId) {
-      applyHighlight(persistentId);
-    }
+    applyHighlight(persistentId);
   }
 
   function handlePointerOver(event) {

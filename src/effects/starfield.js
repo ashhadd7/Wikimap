@@ -31,11 +31,29 @@ export function createStarfield(canvas) {
   // Weighted palette: predominantly cool white/ice-blue with restrained cyan & lavender
   function pickStarColor() {
     const roll = Math.random();
-    if (roll < 0.44) return [242, 246, 255]; // cool starlight white
-    if (roll < 0.68) return [205, 221, 246]; // pale ice-blue
-    if (roll < 0.80) return [172, 190, 220]; // muted slate-blue
-    if (roll < 0.91) return [242, 242, 242];  // subtle cyan (#f2f2f2)
-    return [168, 168, 176];                  // subtle lavender (#a8a8b0)
+    if (roll < 0.45) return [242, 246, 255];
+    if (roll < 0.68) return [170, 200, 255]; // blue
+    if (roll < 0.84) return [255, 222, 170]; // gold
+    return [208, 185, 255]; // lavender
+  }
+
+  // Soft halo per colour, drawn once and reused
+  const halos = new Map();
+  function halo(color) {
+    const key = color.join();
+    if (!halos.has(key)) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const fill = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      fill.addColorStop(0, `rgba(${key},0.7)`);
+      fill.addColorStop(0.25, `rgba(${key},0.18)`);
+      fill.addColorStop(1, `rgba(${key},0)`);
+      g.fillStyle = fill;
+      g.fillRect(0, 0, 64, 64);
+      halos.set(key, c);
+    }
+    return halos.get(key);
   }
 
   function createStars(count) {
@@ -124,9 +142,16 @@ export function createStarfield(canvas) {
       let alpha = s.baseAlpha;
       if (!prefersReducedMotion && s.twinkle) {
         const wave = Math.sin(t * s.twinkleSpeed + s.twinklePhase);
-        alpha = s.baseAlpha * (0.68 + 0.32 * wave);
+        alpha = s.baseAlpha * (0.55 + 0.45 * wave ** 3 + 0.2 * wave);
       }
 
+      alpha = Math.max(0.05, Math.min(1, alpha));
+      if (s.radius > 1.05) {
+        const size = s.radius * 11;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(halo(s.color), px - size / 2, py - size / 2, size, size);
+        ctx.globalAlpha = 1;
+      }
       const [r, g, b] = s.color;
       ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
 
@@ -141,7 +166,7 @@ export function createStarfield(canvas) {
         // Subtle crisp glint on a handful of brightest foreground stars (no blur filters)
         if (s.sparkle && alpha > 0.55) {
           const arm = s.radius * 3.1;
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.24).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.45).toFixed(3)})`;
           ctx.fillRect(px - arm, py - 0.5, arm * 2, 1);
           ctx.fillRect(px - 0.5, py - arm, 1, arm * 2);
         }

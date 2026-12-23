@@ -18,6 +18,7 @@ import { createCamera } from './navigation/camera.js';
 import { createTileInteractions } from './interactions/tiles.js';
 import { createWindowManager } from './ui/windowManager.js';
 import { createSearch } from './ui/search.js';
+import { setExtent } from './navigation/ball.js';
 import { createStarfield } from './effects/starfield.js';
 
 function init() {
@@ -61,14 +62,15 @@ function init() {
   let tileInteractions = null;
   let highlightedEntityId = null;
 
-  // 4. Shared camera controller (single transform moves the entire graph)
+  // 4. Sphere camera
+  let windowManager = null;
   const camera = createCamera({
     viewportEl,
-    worldEl,
-    onUpdate({ tx, ty, scale }) {
-      renderer.update({ tx, ty, scale });
-      starfield.setCameraOffset(tx, ty);
-      zoomReadoutEl.textContent = `${Math.round(scale * 100)}%`;
+    getDockSpace: () => windowManager?.getDockSpace() ?? 0,
+    onUpdate(view) {
+      renderer.update(view);
+      starfield.setCameraOffset(-view.yaw * 320, view.pitch * 320);
+      zoomReadoutEl.textContent = `${Math.round(view.zoom * 100)}%`;
       tileInteractions?.syncTooltipPosition();
     },
     onFirstInteract() {
@@ -76,35 +78,33 @@ function init() {
     },
   });
 
-  // Helper: smoothly center an entity, accounting for any right-side panel
-  function focusEntityInCamera(entityId, windowManager) {
+  function focusEntityInCamera(entityId) {
     const pos = renderer.getNodePosition(entityId);
     if (!pos) return;
-    const dockOffset =
-      windowManager.hasDockedWindow() && window.innerWidth > 900
-        ? -Math.round((windowManager.getRightDockWidth() + 18) / 2)
-        : 0;
-    const currentScale = camera.getState().scale;
-    camera.flyTo(pos.x, pos.y, Math.max(currentScale, 0.92), dockOffset);
+    camera.flyTo(pos);
     renderer.pulseNode(entityId);
   }
 
+  function keepHighlight(id) {
+    highlightedEntityId = id;
+    windowManager.setHighlightedEntity(id);
+    tileInteractions?.setPersistentHighlight(id);
+  }
+
   // 5. Independent floating / snapped information windows
-  const windowManager = createWindowManager({
+  windowManager = createWindowManager({
+    onLayoutChange: () => camera.refresh(),
     windowsLayerEl,
     snapPreviewEl,
     trayEl: minimizedTrayEl,
     getEntityDetails,
     onNavigateToEntity(entityId) {
       windowManager.openEntity(entityId).then(() => {
-        focusEntityInCamera(entityId, windowManager);
+        focusEntityInCamera(entityId);
       });
     },
     onToggleHighlight(entityId) {
-      // Toggle persistent highlight WITHOUT moving or recentering the camera
-      highlightedEntityId = highlightedEntityId === entityId ? null : entityId;
-      windowManager.setHighlightedEntity(highlightedEntityId);
-      tileInteractions?.setPersistentHighlight(highlightedEntityId);
+      keepHighlight(highlightedEntityId === entityId ? null : entityId);
     },
     onWindowClosed(entityId) {
       if (highlightedEntityId === entityId) {
@@ -127,18 +127,13 @@ function init() {
     camera,
     onSelectEntity(entityId) {
       hintEl?.classList.add('is-hidden');
-      windowManager.openEntity(entityId).then(() => {
-        if (!windowManager.hasDockedWindow() || window.innerWidth <= 900) return;
-        const pos = renderer.getNodePosition(entityId);
-        if (!pos) return;
-        const screen = camera.worldToScreen(pos.x, pos.y);
-        const dockW = windowManager.getRightDockWidth();
-        const safeRight = window.innerWidth - dockW - 40;
-        if (screen.x > safeRight) {
-          camera.flyTo(pos.x, pos.y, camera.getState().scale, -Math.round((dockW + 18) / 2));
-        }
-      });
+      windowManager.openEntity(entityId).then(() => keepHighlight(entityId));
     },
+  });
+
+  // A click on empty space (not a drag) clears the kept highlight
+  viewportEl.addEventListener('click', (e) => {
+    if (!e.target.closest('.entity-tile') && !camera.didDrag()) keepHighlight(null);
   });
 
   // 7. Quick search bar
@@ -148,20 +143,20 @@ function init() {
     onSelectResult(entityId) {
       hintEl?.classList.add('is-hidden');
       windowManager.openEntity(entityId).then(() => {
-        focusEntityInCamera(entityId, windowManager);
+        focusEntityInCamera(entityId);
       });
     },
   });
 
-  // 8. Frame the entire constellation cleanly on initial load
-  const graphBounds = getGraphBounds();
-  camera.fitBounds(graphBounds, { animate: false, padding: 64 });
+  // 8. Wrap the layout around the sphere and start the intro
+  setExtent(getGraphBounds());
+  camera.refresh();
 
   // 9. Minimal HUD controls
   btnZoomIn.addEventListener('click', () => camera.zoomBy(1.24));
   btnZoomOut.addEventListener('click', () => camera.zoomBy(1 / 1.24));
   btnResetView.addEventListener('click', () => {
-    camera.fitBounds(graphBounds, { animate: true, padding: 64 });
+    camera.reset();
   });
 
   btnToggleLabels.addEventListener('click', () => {
@@ -175,7 +170,7 @@ function init() {
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
     if (event.key === '0') {
-      camera.fitBounds(graphBounds, { animate: true, padding: 64 });
+      camera.reset();
     } else if (event.key === '+' || event.key === '=') {
       camera.zoomBy(1.2);
     } else if (event.key === '-' || event.key === '_') {

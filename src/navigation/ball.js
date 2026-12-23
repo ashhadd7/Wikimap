@@ -1,18 +1,18 @@
-/** Ball lens: wraps flat camera coordinates over an ellipsoid filling the screen. */
-const RX = 0.54; // ball radius as a share of viewport width
-const RY = 0.56; // ...and height (set both from one value for a round ball)
-const LIMIT = Math.PI / 2;
-
-export function project(x, y) {
-  const cx = window.innerWidth / 2;
-  const cy = window.innerHeight / 2;
-  const rx = window.innerWidth * RX;
-  const ry = window.innerHeight * RY;
-  const dx = x - cx;
-  const dy = y - cy;
-  const r = Math.hypot(dx / rx, dy / ry);
-  if (r < 1e-6) return { x, y, depth: 1 };
-  const angle = LIMIT * Math.tanh(r / LIMIT); // never rolls fully out of sight
-  const k = Math.sin(angle) / r;
-  return { x: cx + dx * k, y: cy + dy * k, depth: Math.cos(angle) };
+/** Sphere maths. view = { yaw, pitch, cx, cy, r } */
+let extent = { x: 0, y: 0, w: 1, h: 1 };
+export function setExtent(b) {
+  extent = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, w: (b.maxX - b.minX) / 2, h: (b.maxY - b.minY) / 2 };
+}
+/** Layout position -> unit vector: neighbours stay neighbours, spread around the globe. */
+export function toSphere({ x, y }) {
+  const lon = ((x - extent.x) / extent.w) * 2.4;
+  const lat = ((y - extent.y) / extent.h) * 1.0;
+  return { lon, lat, v: [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)] };
+}
+export function project([x, y, z], view) {
+  const sy = Math.sin(view.yaw), cy = Math.cos(view.yaw);
+  const sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
+  const x1 = x * cy - z * sy;
+  const z1 = x * sy + z * cy;
+  return { x: view.cx + view.r * x1, y: view.cy + view.r * (y * cp - z1 * sp), z: y * sp + z1 * cp };
 }

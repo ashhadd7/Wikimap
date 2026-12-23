@@ -1,325 +1,130 @@
-/**
- * Shared Camera Navigation Controller
- *
- * Moves the entire graph world via a single GPU-composited transform:
- *   translate3d(tx, ty, 0) scale(scale)
- *
- * Key properties:
- *   • Cursor-centered smooth mouse-wheel zooming with min/max bounds.
- *   • Click-and-drag panning with brief, smooth inertia glide.
- *   • Progressive zoom-tier attribute (`far` | `mid` | `near`) updated only
- *     when crossing a threshold — avoids per-frame node style thrashing.
- *   • Zero continuous background loop: rAF shuts down completely once settled.
- */
+/** Sphere camera: drag to rotate, wheel to zoom, spin-in intro you can catch. */
+import { toSphere } from './ball.js';
 
-import { project } from './ball.js';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const INTRO_MS = 2000;
 
-const MIN_SCALE = 0.24;
-const MAX_SCALE = 2.4;
-const FAR_THRESHOLD = 0.38;
-const NEAR_THRESHOLD = 0.9;
+export function createCamera({ viewportEl, getDockSpace, onUpdate, onFirstInteract }) {
+  let yaw = 0, pitch = 0, zoom = 1;
+  let goal = { yaw: 0, pitch: 0, zoom: 1 };
+  let velX = 0, velY = 0, dock = 0;
+  let drag = null, moved = false, raf = null;
+  let intro = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { start: null };
+  let spin = 0, grow = 1;
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+  const radius = () => 0.45 * Math.min(window.innerHeight, window.innerWidth - dock);
+  const state = () => ({
+    yaw: yaw + spin, pitch, zoom: zoom * grow,
+    cx: (window.innerWidth - dock) / 2, cy: window.innerHeight / 2 + 8,
+    r: radius() * zoom * grow,
+  });
 
-export function createCamera({ viewportEl, worldEl, onUpdate, onFirstInteract }) {
-  // Current rendered state
-  let tx = 0;
-  let ty = 0;
-  let scale = 0.85;
+  function frame(now) {
+    raf = null;
+    let busy = false;
+    if (intro) {
+      intro.start ??= now;
+      const p = Math.min(1, (now - intro.start) / INTRO_MS);
+      const e = 1 - (1 - p) ** 3;
+      spin = -(1 - e) * Math.PI * 4;
+      grow = 0.2 + 0.8 * e;
+      if (p === 1) intro = null;
+      busy = true;
+    } else if (grow < 0.999) {
+      grow += (1 - grow) * 0.18; // settle after being caught
+      busy = true;
+    } else grow = 1;
 
-  // Target state for smooth wheel zoom & fly-to easing
-  let targetTx = 0;
-  let targetTy = 0;
-  let targetScale = 0.85;
-
-  // Momentum velocity for brief post-drag glide (px per frame at 60fps)
-  let velX = 0;
-  let velY = 0;
-
-  let isPanning = false;
-  let pointerId = null;
-  let lastPointerX = 0;
-  let lastPointerY = 0;
-  let lastMoveTime = 0;
-  let totalDragDistance = 0;
-  let dragMoved = false;
-
-  let rafId = null;
-  let currentTier = '';
-  let interacted = false;
-
-  function markInteracted() {
-    if (!interacted) {
-      interacted = true;
-      onFirstInteract?.();
+    if (!drag && Math.hypot(velX, velY) > 0.0004) {
+      goal.yaw = yaw -= velX;
+      goal.pitch = pitch = clamp(pitch + velY, -1.3, 1.3);
+      velX *= 0.93;
+      velY *= 0.93;
+      busy = true;
     }
-  }
-
-  function updateZoomTier() {
-    const nextTier =
-      scale < FAR_THRESHOLD ? 'far' : scale < NEAR_THRESHOLD ? 'mid' : 'near';
-    if (nextTier !== currentTier) {
-      currentTier = nextTier;
-      viewportEl.dataset.zoomTier = nextTier;
+    const space = getDockSpace();
+    for (const d of [goal.yaw - yaw, goal.pitch - pitch, goal.zoom - zoom, (space - dock) / 500]) {
+      if (Math.abs(d) > 0.001) busy = true;
     }
+    yaw += (goal.yaw - yaw) * 0.16;
+    pitch += (goal.pitch - pitch) * 0.16;
+    zoom += (goal.zoom - zoom) * 0.16;
+    dock += (space - dock) * 0.2;
+    onUpdate(state());
+    if (busy) wake();
   }
+  function wake() { raf ??= requestAnimationFrame(frame); }
 
-  function applyTransform() {
-    updateZoomTier();
-    onUpdate?.({ tx, ty, scale });
-  }
-
-  function tick() {
-    let keepGoing = false;
-
-    if (!isPanning && (Math.abs(velX) > 0.12 || Math.abs(velY) > 0.12)) {
-      tx += velX;
-      ty += velY;
-      targetTx = tx;
-      targetTy = ty;
-      velX *= 0.92;
-      velY *= 0.92;
-      keepGoing = true;
-    } else if (!isPanning) {
-      velX = 0;
-      velY = 0;
+  viewportEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    moved = false;
+    if (intro || grow < 1) {
+      yaw += spin; // catch the ball where it is
+      goal = { yaw, pitch, zoom };
+      spin = 0;
+      intro = null;
+      moved = true; // a catch is not a click
     }
-
-    const dTx = targetTx - tx;
-    const dTy = targetTy - ty;
-    const dScale = targetScale - scale;
-
-    if (
-      Math.abs(dTx) > 0.18 ||
-      Math.abs(dTy) > 0.18 ||
-      Math.abs(dScale) > 0.0008
-    ) {
-      const ease = 0.22;
-      tx += dTx * ease;
-      ty += dTy * ease;
-      scale += dScale * ease;
-      keepGoing = true;
-    } else if (dTx !== 0 || dTy !== 0 || dScale !== 0) {
-      tx = targetTx;
-      ty = targetTy;
-      scale = targetScale;
-    }
-
-    applyTransform();
-
-    if (keepGoing) {
-      rafId = requestAnimationFrame(tick);
-    } else {
-      rafId = null;
-    }
-  }
-
-  function ensureAnimating() {
-    if (rafId === null) {
-      rafId = requestAnimationFrame(tick);
-    }
-  }
-
-  function zoomAt(screenX, screenY, factor) {
-    velX = 0;
-    velY = 0;
-    const nextScale = clamp(targetScale * factor, MIN_SCALE, MAX_SCALE);
-    if (nextScale === targetScale) return;
-
-    // Anchor zoom on the exact world coordinate beneath the pointer
-    const worldX = (screenX - targetTx) / targetScale;
-    const worldY = (screenY - targetTy) / targetScale;
-
-    targetScale = nextScale;
-    targetTx = screenX - worldX * nextScale;
-    targetTy = screenY - worldY * nextScale;
-
-    markInteracted();
-    ensureAnimating();
-  }
-
-  // Wheel zooming (mouse wheel & trackpad pinch/scroll)
-  function handleWheel(event) {
-    event.preventDefault();
-    const delta = clamp(event.deltaY, -160, 160);
-    const sensitivity = event.ctrlKey ? 0.009 : 0.0016;
-    const factor = Math.exp(-delta * sensitivity);
-    zoomAt(event.clientX, event.clientY, factor);
-  }
-
-  // Pointer drag panning
-  function handlePointerDown(event) {
-    if (event.button !== 0) return;
-    // Do not start a canvas drag inside UI elements outside the viewport
-    if (!viewportEl.contains(event.target)) return;
-
-    pointerId = event.pointerId;
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-    lastMoveTime = performance.now();
-    totalDragDistance = 0;
-    dragMoved = false;
-    isPanning = true;
-    velX = 0;
-    velY = 0;
-
-    // Freeze any in-progress ease at current position so drag feels immediate
-    targetTx = tx;
-    targetTy = ty;
-    targetScale = scale;
-
-    // Capture only on viewport background (wait until moved if starting on a tile
-    // so tile clicks still fire cleanly!)
-    if (!event.target.closest('.entity-tile')) {
-      viewportEl.setPointerCapture?.(pointerId);
-    }
-  }
-
-  function handlePointerMove(event) {
-    if (!isPanning || event.pointerId !== pointerId) return;
-
-    const now = performance.now();
-    const dx = event.clientX - lastPointerX;
-    const dy = event.clientY - lastPointerY;
-    const dt = Math.max(8, now - lastMoveTime);
-
-    totalDragDistance += Math.hypot(dx, dy);
-
-    if (totalDragDistance > 5 && !dragMoved) {
-      dragMoved = true;
-      viewportEl.classList.add('is-panning');
-      markInteracted();
-      try {
-        viewportEl.setPointerCapture?.(pointerId);
-      } catch {
-        // Ignore if already captured
-      }
-    }
-
-    if (dragMoved) {
-      tx += dx;
-      ty += dy;
-      targetTx = tx;
-      targetTy = ty;
-
-      // Normalized velocity estimate (~16.7ms frame) for gentle coasting
-      const frameRatio = 16.67 / dt;
-      velX = clamp(dx * frameRatio, -28, 28);
-      velY = clamp(dy * frameRatio, -28, 28);
-      applyTransform();
-    }
-
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-    lastMoveTime = now;
-  }
-
-  function handlePointerUp(event) {
-    if (event.pointerId !== pointerId) return;
-    isPanning = false;
+    velX = velY = 0;
+    goal.yaw = yaw;
+    goal.pitch = pitch;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), total: 0 };
+    if (!e.target.closest('.entity-tile')) viewportEl.setPointerCapture?.(e.pointerId);
+    wake();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.total += Math.hypot(dx, dy);
+    Object.assign(drag, { x: e.clientX, y: e.clientY, t: performance.now() });
+    if (drag.total < 5) return;
+    moved = true;
+    viewportEl.classList.add('is-panning');
+    onFirstInteract?.();
+    velX = clamp(dx / state().r, -0.09, 0.09);
+    velY = clamp(dy / state().r, -0.09, 0.09);
+    goal.yaw = yaw -= dx / state().r;
+    goal.pitch = pitch = clamp(pitch + dy / state().r, -1.3, 1.3);
+    wake();
+  });
+  const release = () => {
+    if (!drag) return;
+    if (performance.now() - drag.t > 90) velX = velY = 0;
+    drag = null;
     viewportEl.classList.remove('is-panning');
+    wake();
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
 
-    try {
-      if (viewportEl.hasPointerCapture?.(pointerId)) {
-        viewportEl.releasePointerCapture(pointerId);
-      }
-    } catch {
-      // Safe no-op
-    }
-
-    pointerId = null;
-
-    if (dragMoved) {
-      // Suppress stale velocity if pointer paused before releasing
-      if (performance.now() - lastMoveTime > 90) {
-        velX = 0;
-        velY = 0;
-      } else {
-        ensureAnimating();
-      }
-    }
+  function zoomBy(f) {
+    goal.zoom = clamp(goal.zoom * f, 0.6, 4);
+    onFirstInteract?.();
+    wake();
   }
-
-  function fitBounds(bounds, { animate = false, padding = 72 } = {}) {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const bw = Math.max(1, bounds.maxX - bounds.minX);
-    const bh = Math.max(1, bounds.maxY - bounds.minY);
-
-    const usableW = Math.max(200, vw - padding * 2);
-    const usableH = Math.max(200, vh - padding * 2 - 44);
-    const nextScale = clamp(Math.min(usableW / bw, usableH / bh), MIN_SCALE, 1.05);
-
-    const centerX = (bounds.minX + bounds.maxX) / 2;
-    const centerY = (bounds.minY + bounds.maxY) / 2;
-
-    targetScale = nextScale;
-    targetTx = vw / 2 - centerX * nextScale;
-    targetTy = vh / 2 - centerY * nextScale + 12;
-    velX = 0;
-    velY = 0;
-
-    if (animate) {
-      ensureAnimating();
-    } else {
-      tx = targetTx;
-      ty = targetTy;
-      scale = targetScale;
-      applyTransform();
-    }
-  }
-
-  function flyTo(worldX, worldY, desiredScale = Math.max(scale, 1.02), offsetX = 0) {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const nextScale = clamp(desiredScale, MIN_SCALE, MAX_SCALE);
-
-    velX = 0;
-    velY = 0;
-    targetScale = nextScale;
-    targetTx = vw / 2 + offsetX - worldX * nextScale;
-    targetTy = vh / 2 - worldY * nextScale;
-
-    markInteracted();
-    ensureAnimating();
-  }
-
-  function zoomBy(factor) {
-    zoomAt(window.innerWidth / 2, window.innerHeight / 2, factor);
-  }
-
-  function worldToScreen(worldX, worldY) {
-    return project(tx + worldX * scale, ty + worldY * scale);
-  }
-
-  viewportEl.addEventListener('wheel', handleWheel, { passive: false });
-  viewportEl.addEventListener('pointerdown', handlePointerDown);
-  window.addEventListener('pointermove', handlePointerMove);
-  window.addEventListener('pointerup', handlePointerUp);
-  window.addEventListener('pointercancel', handlePointerUp);
-
-  window.addEventListener('resize', applyTransform);
+  viewportEl.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    zoomBy(Math.exp(-clamp(e.deltaY, -160, 160) * (e.ctrlKey ? 0.009 : 0.0016)));
+  }, { passive: false });
+  window.addEventListener('resize', wake);
 
   return {
-    fitBounds,
-    flyTo,
     zoomBy,
-    worldToScreen,
-    didDrag() {
-      return dragMoved;
+    refresh: wake,
+    didDrag: () => moved,
+    flyTo(pos) {
+      const { lon, lat } = toSphere(pos);
+      intro = null;
+      spin = 0;
+      velX = velY = 0;
+      const turn = Math.atan2(Math.sin(lon - yaw), Math.cos(lon - yaw)); // shortest way round
+      goal = { yaw: yaw + turn, pitch: lat, zoom: Math.max(goal.zoom, 1.3) };
+      wake();
     },
-    getState() {
-      return { tx, ty, scale };
-    },
-    destroy() {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      viewportEl.removeEventListener('wheel', handleWheel);
-      viewportEl.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
+    reset() {
+      goal = { yaw: goal.yaw - Math.atan2(Math.sin(goal.yaw), Math.cos(goal.yaw)), pitch: 0, zoom: 1 };
+      velX = velY = 0;
+      wake();
     },
   };
 }

@@ -9,7 +9,7 @@
 
 import { NODE_POSITIONS, EDGE_CURVES } from './layout.js';
 
-import { project } from '../navigation/ball.js';
+import { project, toSphere } from '../navigation/ball.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -75,6 +75,7 @@ export function createGraphRenderer({
   const nodePositions = new Map();
   const curves = [];
   let grid = null;
+  let limb = null;
 
   const SECONDARY_CATEGORIES = new Set(['business', 'transaction']);
 
@@ -82,7 +83,8 @@ export function createGraphRenderer({
     edgesGroupEl.innerHTML = '';
     curves.length = 0;
     grid = createSvgElement('path', { class: 'ball-grid' });
-    edgesGroupEl.appendChild(grid);
+    limb = createSvgElement('circle', { class: 'ball-limb' });
+    edgesGroupEl.append(limb, grid);
     edgeLabelsEl.innerHTML = '';
     nodesLayerEl.innerHTML = '';
 
@@ -109,7 +111,7 @@ export function createGraphRenderer({
 
       edgesGroupEl.appendChild(path);
       edgeEls.set(edge.id, path);
-      curves.push({ path, points, edgeId: edge.id, labelX, labelY });
+      curves.push({ path, edgeId: edge.id, from: edge.from, to: edge.to });
 
       const labelEl = document.createElement('span');
       labelEl.className = 'edge-label';
@@ -167,50 +169,65 @@ export function createGraphRenderer({
     nodesLayerEl.appendChild(nodeFragment);
   }
 
-  function place(el, x, y, scale) {
-    const p = project(x, y);
-    const tiny = scale * p.depth < 0.1;
-    el.style.visibility = tiny ? 'hidden' : '';
-    if (tiny) return p;
+  function place(el, p, view) {
+    const hidden = p.z < 0.08;
+    el.style.visibility = hidden ? 'hidden' : '';
+    if (hidden) return;
     el.style.left = `${p.x.toFixed(1)}px`;
     el.style.top = `${p.y.toFixed(1)}px`;
-    el.style.scale = (scale * (0.3 + 0.7 * p.depth)).toFixed(3);
-    el.style.filter = `brightness(${(0.45 + 0.55 * p.depth).toFixed(2)})`;
-    return p;
+    const size = Math.min(1.5, Math.max(0.2, view.r / 500));
+    el.style.scale = (size * (0.45 + 0.55 * p.z)).toFixed(3);
+    el.style.filter = `brightness(${(0.4 + 0.6 * p.z).toFixed(2)})`;
   }
 
-  const line = (pts) =>
-    pts.map(([x, y], i) => {
-      const p = project(x, y);
-      return `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
-    }).join('');
-
-  /** Redraws everything on the ball for the current camera state. */
-  function update({ tx, ty, scale }) {
-    const toScreen = ([x, y]) => [tx + x * scale, ty + y * scale];
-    for (const [id, el] of nodeEls) {
-      const pos = nodePositions.get(id);
-      place(el, ...toScreen([pos.x, pos.y]), scale);
-    }
-    for (const { path, points, edgeId, labelX, labelY } of curves) {
-      path.setAttribute('d', line(points.map(toScreen)));
-      const label = labelEls.get(edgeId);
-      const p = place(label, ...toScreen([labelX, labelY]), scale);
-      label.classList.toggle('is-far', p.depth < 0.95 || scale < 0.7);
-    }
-
-    // Surface grid: rolls with the drag, which is what sells the ball
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const gap = Math.max(90, 220 * scale);
+  // Path over the sphere; parts on the far side are left out
+  function trace(vectors, view) {
     let d = '';
-    for (let x = (tx % gap) - gap * Math.ceil(w / gap); x < 2 * w; x += gap) {
-      d += line(Array.from({ length: 33 }, (_, i) => [x, -h + (i * 3 * h) / 32]));
+    let pen = false;
+    for (const v of vectors) {
+      const p = project(v, view);
+      if (p.z < 0) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+      pen = true;
     }
-    for (let y = (ty % gap) - gap * Math.ceil(h / gap); y < 2 * h; y += gap) {
-      d += line(Array.from({ length: 33 }, (_, i) => [-w + (i * 3 * w) / 32, y]));
+    return d;
+  }
+  const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((n) => n / l); };
+  const ring = (fn) => Array.from({ length: 49 }, (_, i) => fn((i / 48) * Math.PI * 2));
+  const gridLines = [
+    ...[-60, -30, 0, 30, 60].map((deg) => {
+      const lat = (deg * Math.PI) / 180;
+      return ring((t) => [Math.cos(lat) * Math.sin(t), Math.sin(lat), Math.cos(lat) * Math.cos(t)]);
+    }),
+    ...[0, 1, 2, 3, 4, 5].map((i) => {
+      const a = (i * Math.PI) / 6;
+      return ring((t) => [Math.cos(t) * Math.sin(a), Math.sin(t), Math.cos(t) * Math.cos(a)]);
+    }),
+  ];
+
+  function update(view) {
+    const vec = new Map();
+    for (const [id, el] of nodeEls) {
+      const { v } = toSphere(nodePositions.get(id));
+      vec.set(id, v);
+      const p = project(v, view);
+      place(el, p, view);
+      el.style.zIndex = Math.round(p.z * 100);
     }
-    grid.setAttribute('d', d);
+    for (const { path, edgeId, from, to } of curves) {
+      const a = vec.get(from);
+      const b = vec.get(to);
+      const mix = (t) => unit(a.map((n, i) => n * (1 - t) + b[i] * t));
+      path.setAttribute('d', trace(Array.from({ length: 21 }, (_, i) => mix(i / 20)), view));
+      const label = labelEls.get(edgeId);
+      const p = project(mix(0.5), view);
+      place(label, p, view);
+      label.classList.toggle('is-far', p.z < 0.9 || view.zoom < 1.4);
+    }
+    grid.setAttribute('d', gridLines.map((g) => trace(g, view)).join(''));
+    limb.setAttribute('cx', view.cx);
+    limb.setAttribute('cy', view.cy);
+    limb.setAttribute('r', view.r);
   }
 
   /**

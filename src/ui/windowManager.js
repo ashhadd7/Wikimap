@@ -15,8 +15,8 @@
 
 const MIN_WIDTH = 280;
 const MIN_HEIGHT = 200;
-const DEFAULT_DOCK_WIDTH = 360;
-const DOCK_MARGIN = 18;
+const DEFAULT_DOCK_WIDTH = 310;
+const DOCK_MARGIN = 0;
 const SNAP_GAP = 12;
 
 const ICONS = {
@@ -71,7 +71,13 @@ export function createWindowManager({
   onToggleHighlight,
   onWindowClosed,
   onOpenEntitiesChange,
+  onLayoutChange,
 }) {
+  const TAB_H = 40;
+  let collapsed = false;
+  const tabsEl = document.createElement('nav');
+  tabsEl.className = 'drawer-tabs';
+  windowsLayerEl.appendChild(tabsEl);
   const windows = new Map(); // id -> state object
   let topZ = 100;
   let cascadeIndex = 0;
@@ -99,41 +105,13 @@ export function createWindowManager({
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const w = clamp(widthOverride, MIN_WIDTH, Math.min(getMaxDockWidth(), vw - 28));
-    const x = vw - w - DOCK_MARGIN;
-    const fullH = Math.max(MIN_HEIGHT, vh - DOCK_MARGIN * 2);
-    const halfH = Math.max(MIN_HEIGHT, Math.floor((vh - DOCK_MARGIN * 2 - SNAP_GAP) / 2));
-
-    if (zone === 'right-top') {
-      return { x, y: DOCK_MARGIN, w, h: halfH };
-    }
-    if (zone === 'right-bottom') {
-      const y = DOCK_MARGIN + halfH + SNAP_GAP;
-      const bottomH = Math.max(MIN_HEIGHT, vh - DOCK_MARGIN - y);
-      return { x, y, w, h: bottomH };
-    }
-    return { x, y: DOCK_MARGIN, w, h: fullH };
+    return { x: vw - w, y: TAB_H, w, h: vh - TAB_H };
   }
 
   function detectSnapZone(clientX, clientY) {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const cornerTriggerX = vw - 115;
-    const edgeTriggerX = vw - 56;
-    const topThreshold = Math.max(125, vh * 0.28);
-    const bottomThreshold = Math.min(vh - 125, vh * 0.72);
-
-    if (clientX >= cornerTriggerX && clientY <= topThreshold) {
-      return 'right-top';
-    }
-    if (clientX >= cornerTriggerX && clientY >= bottomThreshold) {
-      return 'right-bottom';
-    }
-    if (clientX >= edgeTriggerX) {
-      if (clientY <= topThreshold) return 'right-top';
-      if (clientY >= bottomThreshold) return 'right-bottom';
-      return 'right-full';
-    }
-    return null;
+    return clientX >= window.innerWidth - 56 ? 'right-full' : null;
   }
 
   function showSnapPreview(zone) {
@@ -188,6 +166,7 @@ export function createWindowManager({
     for (const other of windows.values()) {
       other.el.classList.toggle('is-focused', other.id === win.id);
     }
+    if (win.snapZone) syncDrawer();
   }
 
   function updateHighlightButtons() {
@@ -223,6 +202,7 @@ export function createWindowManager({
     win.el.classList.toggle('is-maximized', win.maximized);
     win.el.classList.toggle('is-minimized', win.minimized);
     win.el.dataset.snapZone = win.snapZone || '';
+    syncDrawer();
   }
 
   function snapWindowTo(win, zone, { animate = true } = {}) {
@@ -230,42 +210,7 @@ export function createWindowManager({
       win.maximized = false;
     }
 
-    // Handle coexistence cleanly without discarding any open window:
-    for (const other of windows.values()) {
-      if (other.id === win.id || !other.snapZone || other.minimized) continue;
-
-      if (zone === 'right-full') {
-        // Full-height snap gently detaches any existing right-side windows into floating mode
-        other.snapZone = null;
-        other.rect = {
-          x: clamp(other.rect.x - 44, 24, Math.max(24, window.innerWidth - 360)),
-          y: clamp(other.rect.y + 24, 68, Math.max(68, window.innerHeight - 360)),
-          w: Math.min(352, window.innerWidth - 40),
-          h: Math.min(440, window.innerHeight - 110),
-        };
-        applyRect(other, other.rect, { animate: true });
-        updateWindowButtons(other);
-      } else if (other.snapZone === 'right-full') {
-        // Splitting a full-height window moves the existing one into the opposite half
-        const otherZone = zone === 'right-top' ? 'right-bottom' : 'right-top';
-        other.snapZone = otherZone;
-        other.rect = getSnapRect(otherZone);
-        applyRect(other, other.rect, { animate: true });
-        updateWindowButtons(other);
-      } else if (other.snapZone === zone) {
-        // Same half slot: detach the older window softly instead of discarding it
-        other.snapZone = null;
-        other.rect = {
-          x: clamp(other.rect.x - 48, 24, Math.max(24, window.innerWidth - 360)),
-          y: clamp(other.rect.y + 18, 68, Math.max(68, window.innerHeight - 360)),
-          w: Math.min(352, window.innerWidth - 40),
-          h: Math.min(420, window.innerHeight - 110),
-        };
-        applyRect(other, other.rect, { animate: true });
-        updateWindowButtons(other);
-      }
-    }
-
+    collapsed = false;
     win.snapZone = zone;
     win.rect = getSnapRect(zone);
     applyRect(win, win.rect, { animate });
@@ -288,6 +233,45 @@ export function createWindowManager({
     applyRect(win, win.rect, { animate });
     updateWindowButtons(win);
     bringToFront(win);
+  }
+
+  const docked = () => [...windows.values()].filter((x) => x.snapZone && !x.minimized && !x.maximized);
+
+  // All docked entities share one drawer, shown as tabs
+  function syncDrawer() {
+    const list = docked();
+    const active = [...list].sort((a, b) => b.zIndex - a.zIndex)[0];
+    for (const x of windows.values()) x.el.style.display = list.includes(x) && (x !== active || collapsed) ? 'none' : '';
+    tabsEl.hidden = !list.length;
+    tabsEl.classList.toggle('is-collapsed', collapsed);
+    tabsEl.style.width = collapsed ? '' : `${active?.rect.w ?? rightDockWidth}px`;
+    tabsEl.innerHTML = '';
+    const toggle = document.createElement('button');
+    toggle.className = 'drawer-toggle';
+    toggle.textContent = collapsed ? '‹' : '›';
+    toggle.setAttribute('aria-label', collapsed ? 'Open panel' : 'Collapse panel');
+    toggle.onclick = () => { collapsed = !collapsed; syncDrawer(); };
+    tabsEl.appendChild(toggle);
+    for (const x of collapsed ? [] : list) {
+      const tab = document.createElement('button');
+      tab.className = x === active ? 'drawer-tab is-active' : 'drawer-tab';
+      tab.textContent = x.title;
+      tab.title = 'Click to view, drag out to float';
+      tab.onclick = () => bringToFront(x);
+      tab.onpointerdown = (down) => {
+        const move = (e) => {
+          if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 30) return;
+          stop();
+          x.rect = { x: Math.max(8, e.clientX - 160), y: Math.max(8, e.clientY - 18), w: 330, h: 440 };
+          detachWindow(x, { offset: false });
+        };
+        const stop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', stop); };
+        addEventListener('pointermove', move);
+        addEventListener('pointerup', stop);
+      };
+      tabsEl.appendChild(tab);
+    }
+    onLayoutChange?.();
   }
 
   function renderTray() {
@@ -371,20 +355,17 @@ export function createWindowManager({
       <p class="win-entity-subtitle">${escapeHtml(data.subtitle)}</p>
       <p class="win-summary">${escapeHtml(data.summary)}</p>
 
-      <section class="win-section" aria-label="Key facts">
-        <h3 class="win-section-title">Key facts</h3>
+      <details class="win-section"><summary class="win-section-title">Key facts</summary>
         <div class="win-facts">${factsHtml}</div>
-      </section>
+      </details>
 
-      <section class="win-section" aria-label="Direct relationships">
-        <h3 class="win-section-title">Direct connections (${data.relationships.length})</h3>
+      <details class="win-section" open><summary class="win-section-title">Direct connections (${data.relationships.length})</summary>
         <div class="win-relations">${relationsHtml}</div>
-      </section>
+      </details>
 
-      <section class="win-section" aria-label="Sources">
-        <h3 class="win-section-title">Sources</h3>
+      <details class="win-section"><summary class="win-section-title">Sources</summary>
         <ul class="win-sources">${sourcesHtml}</ul>
-      </section>
+      </details>
     `;
   }
 
@@ -436,6 +417,7 @@ export function createWindowManager({
     win.el.remove();
     windows.delete(id);
     renderTray();
+    syncDrawer();
     notifyOpenChange();
     onWindowClosed?.(id);
   }
@@ -622,7 +604,8 @@ export function createWindowManager({
     const data = await getEntityDetails(id);
     if (!data) return;
 
-    const initialSnapZone = !hasRightPanel() ? 'right-full' : null;
+    const initialSnapZone = 'right-full';
+    collapsed = false;
     const rect = initialSnapZone ? getSnapRect(initialSnapZone) : getCascadeRect();
 
     const handlesHtml = RESIZE_DIRECTIONS.map(
@@ -753,7 +736,7 @@ export function createWindowManager({
     openEntity,
     closeWindow,
     setHighlightedEntity,
-    hasDockedWindow: () => hasRightPanel(),
+    getDockSpace: () => (!collapsed && window.innerWidth > 900 && docked().length ? rightDockWidth : 0),
     getRightDockWidth: () => rightDockWidth,
     destroy() {
       window.removeEventListener('resize', handleViewportResize);

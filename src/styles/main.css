@@ -1337,3 +1337,16 @@ body {
 /* Observatory: colour identifies the entity type */
 .entity-tile { border-left: 4px solid var(--entity-color) !important; }
 .edge-label.is-far:not(.is-active) { display: none; }
+
+/* Sphere */
+.ball-limb { fill: rgba(255,255,255,0.025); stroke: rgba(255,255,255,0.22); }
+/* Drawer */
+.info-window.is-docked { border-radius: 0; border-width: 0 0 0 1px; box-shadow: none; }
+.info-window.is-docked [data-action="minimize"], .info-window.is-docked [data-action="toggle-max"] { display: none; }
+.drawer-tabs { position: fixed; top: 0; right: 0; height: 40px; display: flex; gap: 2px; align-items: stretch; overflow-x: auto; background: #101013; border-left: 1px solid #333; z-index: 9999; pointer-events: auto; }
+.drawer-tabs[hidden] { display: none; }
+.drawer-tabs.is-collapsed { top: 50%; height: 64px; border: 1px solid #333; border-radius: 8px 0 0 8px; }
+.drawer-tabs button { background: none; border: 0; color: #999; font: inherit; font-size: 12px; padding: 0 10px; white-space: nowrap; cursor: pointer; }
+.drawer-tabs .drawer-tab.is-active { color: #fff; box-shadow: inset 0 -2px #fff; }
+.drawer-tabs .drawer-toggle { font-size: 20px; }
+details.win-section > summary { cursor: pointer; }
