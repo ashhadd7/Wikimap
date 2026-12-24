@@ -113,13 +113,13 @@ export function createCamera({ viewportEl, getDockSpace, onUpdate, onFirstIntera
     zoomBy,
     refresh: wake,
     didDrag: () => moved,
-    flyTo(pos) {
+    flyTo(pos, level) {
       const { lon, lat } = toSphere(pos);
       intro = null;
       spin = 0;
       velX = velY = 0;
       const turn = Math.atan2(Math.sin(lon - yaw), Math.cos(lon - yaw)); // shortest way round
-      goal = { yaw: yaw + turn, pitch: lat, zoom: Math.max(goal.zoom, dl && dr ? 1 : 1.3) };
+      goal = { yaw: yaw + turn, pitch: lat, zoom: level ?? Math.max(goal.zoom, dl && dr ? 1 : 1.3) };
       wake();
     },
     reset() {

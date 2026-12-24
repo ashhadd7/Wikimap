@@ -12,6 +12,8 @@
  */
 
 import { getGraphOverview, getEntityDetails, getDirectConnections } from './data/dataProvider.js';
+import { createStory } from './ui/story.js';
+import { toSphere } from './navigation/ball.js';
 import { createResearch } from './ui/research.js';
 import { computeLayout } from './graph/layout.js';
 import { createGraphRenderer } from './graph/renderer.js';
@@ -65,11 +67,13 @@ function init() {
   // 4. Sphere camera
   let windowManager = null;
   let research = null;
+  let story = null;
+  let storyIds = new Set();
   const camera = createCamera({
     viewportEl,
     getDockSpace() {
       const space = windowManager?.getDockSpace() ?? { l: 0, r: 0 };
-      return { l: Math.max(space.l, research?.width() ?? 0), r: space.r };
+      return { l: Math.max(space.l, research?.width() ?? 0), r: Math.max(space.r, story?.width() ?? 0) };
     },
     onUpdate(view) {
       renderer.update(view);
@@ -96,6 +100,9 @@ function init() {
       && (!e.date || ((!filters.from || year(e.date) >= filters.from) && (!filters.to || year(e.date) <= filters.to)))));
     const linked = new Set(passing.flatMap((e) => [e.from, e.to]));
     const shown = new Set(nodes.filter((n) => (filtering ? linked.has(n.id) && filters.types.has(n.type) : showAll || revealed.has(n.id))).map((n) => n.id));
+    for (const id of storyIds) shown.add(id); // a timeline step is always shown in full
+    const inStory = edges.filter((e) => storyIds.has(e.from) && storyIds.has(e.to));
+    passing.push(...inStory.filter((e) => !passing.includes(e)));
     renderer.setVisible(shown, new Set(passing.filter((e) => shown.has(e.from) && shown.has(e.to)).map((e) => e.id)));
     camera.refresh();
   }
@@ -156,6 +163,7 @@ function init() {
     camera,
     onSelectEntity(entityId) {
       hintEl?.classList.add('is-hidden');
+      story.hide();
       reveal(entityId);
       windowManager.openEntity(entityId).then(() => keepHighlight(entityId));
     },
@@ -163,7 +171,10 @@ function init() {
 
   // A click on empty space (not a drag) clears the kept highlight
   viewportEl.addEventListener('click', (e) => {
-    if (!e.target.closest('.entity-tile') && !camera.didDrag()) keepHighlight(null);
+    if (!e.target.closest('.entity-tile') && !camera.didDrag()) {
+      keepHighlight(null);
+      story.hide();
+    }
   });
 
   // 7. Quick search bar
@@ -171,6 +182,7 @@ function init() {
     inputEl: searchInputEl,
     resultsEl: searchResultsEl,
     onSelectResult(entityId) {
+      story.hide();
       hintEl?.classList.add('is-hidden');
       windowManager.openEntity(entityId).then(() => {
         focusEntityInCamera(entityId);
@@ -185,9 +197,31 @@ function init() {
     onToggle: () => { windowManager.relayout(); camera.refresh(); },
     onShowAll() { showAll = !showAll; refreshVisible(); return showAll; },
     onFilter(next) { filters = next; refreshVisible(); },
-    onPick(claim) {
-      reveal(claim.object);
-      windowManager.openEntity(claim.object).then(() => { keepHighlight(claim.object); focusEntityInCamera(claim.object); });
+    onPick: (claim) => story.show(claim),
+  });
+  story = createStory({
+    panelEl: document.getElementById('story-panel'),
+    onShow(claim, parties) {
+      windowManager.closeUnpinned();
+      keepHighlight(null);
+      storyIds = new Set(parties);
+      refreshVisible();
+      renderer.setStory(storyIds, claim.date);
+      viewportEl.classList.add('story');
+      // Turn the globe to the middle of everyone involved
+      const sum = parties.map((id) => toSphere(renderer.getNodePosition(id)).v).reduce((a, v) => a.map((n, i) => n + v[i]));
+      camera.flyTo({ lon: Math.atan2(sum[0], sum[2]), lat: Math.atan2(sum[1], Math.hypot(sum[0], sum[2])) }, 1);
+    },
+    onHide() {
+      storyIds = new Set();
+      renderer.setStory();
+      viewportEl.classList.remove('story');
+      refreshVisible();
+    },
+    onEntity(id) {
+      story.hide();
+      reveal(id);
+      windowManager.openEntity(id).then(() => { keepHighlight(id); focusEntityInCamera(id); });
     },
   });
   research.start();
@@ -197,6 +231,7 @@ function init() {
   btnZoomIn.addEventListener('click', () => camera.zoomBy(1.24));
   btnZoomOut.addEventListener('click', () => camera.zoomBy(1 / 1.24));
   btnResetView.addEventListener('click', () => {
+    story.hide();
     camera.reset();
     revealed.clear();
     for (const n of nodes) if (n.key) revealed.add(n.id);

@@ -743,6 +743,9 @@ export function createWindowManager({
 
   return {
     relayout: () => syncDrawer(),
+    closeUnpinned() {
+      for (const x of [...windows.values()]) if (!x.pinned) closeWindow(x.id);
+    },
     openEntity,
     closeWindow,
     setHighlightedEntity,

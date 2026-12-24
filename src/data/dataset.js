@@ -1106,5 +1106,238 @@ export const DATASET = {
    "accessed": "2026-12-24",
    "read": "search excerpt"
   }
- ]
+ ],
+ "story": {
+  "wvu-study": {
+   "parties": [
+    "wvu",
+    "icct",
+    "vw",
+    "carb",
+    "epa"
+   ],
+   "explain": [
+    "emissions",
+    "nox"
+   ],
+   "text": "A study commissioned by the International Council on Clean Transportation and published by West Virginia University found that some Volkswagen diesels released far more NOx on the road than in standard laboratory tests. California’s regulator, working with EPA, then began questioning Volkswagen about the gap."
+  },
+  "nov1": {
+   "parties": [
+    "epa",
+    "vw",
+    "audi",
+    "vwgoa",
+    "defeat",
+    "eng20",
+    "nox"
+   ],
+   "explain": [
+    "nov",
+    "defeat"
+   ],
+   "text": "EPA issued a notice of violation to Volkswagen AG, Audi and Volkswagen Group of America. It alleged that 2.0 litre diesel cars had software that detected emissions testing and turned full pollution controls on only during the test. In normal driving, EPA said, NOx could reach 40 times the standard."
+  },
+  "nov2": {
+   "parties": [
+    "epa",
+    "porsche",
+    "vw",
+    "audi",
+    "eng30",
+    "defeat"
+   ],
+   "explain": [
+    "nov"
+   ],
+   "text": "EPA issued a second notice, this time covering certain model year 2014–2016 3.0 litre diesel cars and SUVs from Volkswagen, Audi and Porsche. EPA said these emitted up to nine times more pollution than the standards allow."
+  },
+  "adm30": {
+   "parties": [
+    "vw",
+    "epa",
+    "defeat",
+    "eng30"
+   ],
+   "explain": [
+    "defeat"
+   ],
+   "text": "Volkswagen officials told EPA that the defeat device had been present in all of its US 3.0 litre diesel models since 2009, widening the problem beyond the models named in the second notice."
+  },
+  "complaint": {
+   "parties": [
+    "doj",
+    "epa",
+    "vw",
+    "audi",
+    "porsche",
+    "vwgoa"
+   ],
+   "explain": [
+    "civil"
+   ],
+   "text": "The Department of Justice filed a civil complaint for EPA against Volkswagen, Audi, Porsche and related US companies, alleging breaches of the Clean Air Act, the main US air pollution law."
+  },
+  "s20": {
+   "parties": [
+    "vw",
+    "civil",
+    "ndca",
+    "trust",
+    "electrify",
+    "vwgoa",
+    "eng20"
+   ],
+   "explain": [
+    "civil",
+    "emissions"
+   ],
+   "text": "A court-approved settlement for 2.0 litre cars took effect. Volkswagen had to buy back or modify at least 85 percent of them, fund a $2.7 billion trust for projects that offset the extra pollution, and invest $2 billion in zero-emission vehicles. Electrify America was created to carry out that investment."
+  },
+  "pleadeal": {
+   "parties": [
+    "vw",
+    "doj",
+    "plea",
+    "defeat",
+    "schmidt",
+    "peter",
+    "dorenkamp",
+    "edmi"
+   ],
+   "explain": [
+    "plea",
+    "charge"
+   ],
+   "text": "Volkswagen agreed to plead guilty to three felonies: conspiracy, obstruction of justice for destroying documents, and importing cars using false statements. The agreed criminal penalty was $2.8 billion. The same day, six executives and employees were indicted; those charges against individuals were accusations."
+  },
+  "fine-us": {
+   "parties": [
+    "edmi",
+    "vw",
+    "plea"
+   ],
+   "explain": [
+    "plea"
+   ],
+   "text": "The federal court in Detroit ordered Volkswagen to pay the $2.8 billion criminal penalty. This is the same money agreed in January, not an additional amount."
+  },
+  "liang-s": {
+   "parties": [
+    "liang",
+    "edmi"
+   ],
+   "explain": [
+    "defeat"
+   ],
+   "text": "James Liang, a Volkswagen engineer, was sentenced to 40 months in prison, followed by supervised release, and ordered to pay $200,000."
+  },
+  "schmidt-s": {
+   "parties": [
+    "schmidt",
+    "edmi",
+    "doj"
+   ],
+   "explain": [
+    "charge"
+   ],
+   "text": "Oliver Schmidt, who had run Volkswagen’s environment and engineering office in Michigan, was sentenced to 84 months in prison and ordered to pay $400,000."
+  },
+  "wk-charge": {
+   "parties": [
+    "winterkorn",
+    "doj",
+    "defeat"
+   ],
+   "explain": [
+    "charge"
+   ],
+   "text": "US prosecutors charged former Volkswagen chief Martin Winterkorn with conspiracy and wire fraud. The indictment alleges he was told about the cheating in May 2014 and July 2015. He has denied wrongdoing, and no verdict was found in the sources used here."
+  },
+  "de-fine": {
+   "parties": [
+    "bsprosec",
+    "vw",
+    "define"
+   ],
+   "explain": [],
+   "text": "Prosecutors in Braunschweig, Germany, fined Volkswagen AG €1 billion."
+  },
+  "audi-fine": {
+   "parties": [
+    "munich",
+    "audi",
+    "audifine"
+   ],
+   "explain": [],
+   "text": "Prosecutors in Munich fined Audi €800 million, saying failures of oversight allowed cars that broke emissions limits to be sold."
+  },
+  "stadler": {
+   "parties": [
+    "stadler",
+    "audi",
+    "munich"
+   ],
+   "explain": [
+    "suspended"
+   ],
+   "text": "A Munich court convicted former Audi chief executive Rupert Stadler of fraud. He received a suspended sentence of 21 months and a fine of €1.1 million."
+  },
+  "de-hadler": {
+   "parties": [
+    "bscourt",
+    "hadler",
+    "jelden",
+    "neusser",
+    "vw"
+   ],
+   "explain": [
+    "suspended",
+    "defeat"
+   ],
+   "text": "A court in Braunschweig convicted four former Volkswagen managers of fraud. Some received prison terms and others suspended sentences. The verdicts could be appealed, and their final status was not checked."
+  }
+ },
+ "terms": {
+  "emissions": [
+   "Emissions",
+   "The gases and particles that leave a car’s exhaust. The law limits how much of certain pollutants a car may release.",
+   "epaSet"
+  ],
+  "nox": [
+   "NOx (nitrogen oxides)",
+   "Pollutant gases that contribute to smog and soot and can aggravate breathing illnesses such as asthma.",
+   "epaSet"
+  ],
+  "defeat": [
+   "Defeat device",
+   "Anything that bypasses or disables part of a car’s pollution controls. Here it was software, not a physical gadget.",
+   "epaTime"
+  ],
+  "nov": [
+   "Notice of violation",
+   "A regulator’s formal statement that it believes the law was broken. It is not a court ruling.",
+   "epaTime"
+  ],
+  "civil": [
+   "Civil case and settlement",
+   "A civil case seeks payments or fixes rather than criminal punishment. A settlement resolves it by agreement.",
+   "epaSet"
+  ],
+  "plea": [
+   "Guilty plea",
+   "The defendant formally accepts the charges instead of going to trial.",
+   "dojPlea"
+  ],
+  "charge": [
+   "Charge or indictment",
+   "A formal accusation. The person is presumed innocent unless proven guilty.",
+   "dojPlea"
+  ],
+  "suspended": [
+   "Suspended sentence",
+   "A prison term that is not served unless its conditions are broken.",
+   "apStadler"
+  ]
+ }
 };

@@ -5,7 +5,7 @@ An explorable map of connected people, organisations, events and evidence. First
 Live: https://ashhadd7.github.io/Wikimap/
 
 ## Using it
-Drag to rotate, scroll to zoom. Click a star to reveal its connections; open a claim in the panel to see its source. The Research panel holds the overview, timeline and filters. "Labels" shows every relationship name.
+Drag to rotate, scroll to zoom. Click a star to reveal its connections; open a claim in the panel to see its source. The Research panel holds the overview, timeline and filters. Choosing a timeline step lights up who was involved and explains it in plain language (text in `story.mjs`). "Labels" shows every relationship name.
 
 ## How the data flows
 | Stage | File |

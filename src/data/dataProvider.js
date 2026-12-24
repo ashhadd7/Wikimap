@@ -8,7 +8,7 @@ export const ENTITY_TYPES = {
   legal: { label: 'Legal matter', color: '#e2c26b' }, consequence: { label: 'Consequence', color: '#9fd46b' },
 };
 export const STATUS_LABELS = { allegation: 'Allegation', finding: 'Official finding', admission: 'Admission', judgment: 'Court judgment', reported: 'Reported' };
-export const { issue, entities, claims } = DATASET;
+export const { issue, entities, claims, sources, story, terms } = DATASET;
 const byId = new Map(entities.map((e) => [e.id, e]));
 const sourceById = new Map(DATASET.sources.map((s) => [s.id, s]));
 const degree = (id) => claims.filter((c) => c.subject === id || c.object === id).length;

@@ -1,6 +1,7 @@
 export { sources } from './sources.mjs';
 export { entities } from './entities.mjs';
 export { claims } from './claims.mjs';
+export { story, terms } from './story.mjs';
 export const issue = {
   id: 'dieselgate', title: 'Volkswagen Dieselgate', reviewed: '2026-12-24',
   overview: [

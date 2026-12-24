@@ -67,7 +67,7 @@ export function createGraphRenderer({
       edgeEls.set(edge.id, path);
       const pair = [edge.from, edge.to].sort().join('|');
       const nth = curves.filter((x) => x.pair === pair).length;
-      curves.push({ path, pair, at: 0.5 + [0, -0.16, 0.16, -0.3][nth % 4], edgeId: edge.id, from: edge.from, to: edge.to });
+      curves.push({ path, pair, at: 0.5 + [0, -0.16, 0.16, -0.3][nth % 4], edgeId: edge.id, from: edge.from, to: edge.to, date: edge.date });
 
       const labelEl = document.createElement('span');
       labelEl.className = 'edge-label';
@@ -173,6 +173,15 @@ export function createGraphRenderer({
     for (const [id, el] of labelEls) el.hidden = !edgeIds.has(id);
   }
 
+  /** Lights one timeline step in blue; pass nothing to clear. */
+  function setStory(ids = new Set(), until = '') {
+    for (const [id, el] of nodeEls) el.classList.toggle('is-story', ids.has(id));
+    const lit = curves.filter((c) => ids.has(c.from) && ids.has(c.to) && (!c.date || c.date.slice(0, until.length) <= until));
+    const litIds = new Set(lit.map((c) => c.edgeId));
+    for (const [id, el] of edgeEls) el.classList.toggle('is-story', litIds.has(id));
+    for (const [id, el] of labelEls) el.classList.toggle('is-story', litIds.size <= 8 && litIds.has(id));
+  }
+
   function update(view) {
     const vec = new Map();
     for (const [id, el] of nodeEls) {
@@ -255,6 +264,7 @@ export function createGraphRenderer({
   return {
     render,
     setVisible,
+    setStory,
     update,
     setHighlight,
     setSelectedEntities,

@@ -2,8 +2,14 @@
 export const STATUSES = ['allegation', 'finding', 'admission', 'judgment', 'reported'];
 export const normalise = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-export function validate({ entities, claims, sources }) {
+export function validate({ entities, claims, sources, story = {}, terms = {} }) {
   const errors = [];
+  for (const c of claims.filter((x) => x.milestone && x.date)) {
+    const step = story[c.id];
+    if (!step) errors.push(`${c.id}: no story`);
+    for (const id of step?.parties ?? []) if (!entities.some((e) => e.id === id)) errors.push(`${c.id}: unknown party ${id}`);
+    for (const key of step?.explain ?? []) if (!sources.some((s) => s.id === terms[key]?.[2])) errors.push(`${c.id}: unsourced term ${key}`);
+  }
   const ids = new Set(), names = new Map(), src = new Map(sources.map((s) => [s.id, s])), claimIds = new Set(claims.map((c) => c.id));
   for (const e of entities) {
     if (ids.has(e.id)) errors.push(`duplicate entity id ${e.id}`);
