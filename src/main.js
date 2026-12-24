@@ -2,7 +2,7 @@
  * Wikimap — Application Entry Point
  *
  * Connects the decoupled modules:
- *   • dataProvider  (local Raptors 2018–19 dataset, ready for Wikipedia/Wikidata)
+ *   • dataProvider  (built research dataset)
  *   • starfield     (lightweight canvas background with parallax)
  *   • graphRenderer (SVG edges, midpoint labels, DOM entity tiles)
  *   • camera        (single shared CSS transform for pan & zoom)
@@ -11,14 +11,14 @@
  *   • search        (jump directly to any entity)
  */
 
-import { getGraphOverview, getEntityDetails } from './data/dataProvider.js';
-import { computeLayout, getGraphBounds } from './graph/layout.js';
+import { getGraphOverview, getEntityDetails, getDirectConnections } from './data/dataProvider.js';
+import { createResearch } from './ui/research.js';
+import { computeLayout } from './graph/layout.js';
 import { createGraphRenderer } from './graph/renderer.js';
 import { createCamera } from './navigation/camera.js';
 import { createTileInteractions } from './interactions/tiles.js';
 import { createWindowManager } from './ui/windowManager.js';
 import { createSearch } from './ui/search.js';
-import { setExtent } from './navigation/ball.js';
 import { createStarfield } from './effects/starfield.js';
 
 function init() {
@@ -44,7 +44,7 @@ function init() {
 
   // 1. Load lightweight graph metadata
   const { nodes, edges } = getGraphOverview();
-  computeLayout(nodes, edges);
+  computeLayout(nodes);
 
   // 2. Initialize deep midnight starfield
   const starfield = createStarfield(starfieldCanvas);
@@ -64,9 +64,13 @@ function init() {
 
   // 4. Sphere camera
   let windowManager = null;
+  let research = null;
   const camera = createCamera({
     viewportEl,
-    getDockSpace: () => windowManager?.getDockSpace() ?? { l: 0, r: 0 },
+    getDockSpace() {
+      const space = windowManager?.getDockSpace() ?? { l: 0, r: 0 };
+      return { l: Math.max(space.l, research?.width() ?? 0), r: space.r };
+    },
     onUpdate(view) {
       renderer.update(view);
       document.body.classList.toggle('two-panels', view.dl > 100 && view.dr > 100);
@@ -81,7 +85,28 @@ function init() {
     },
   });
 
+  // What is on screen: key entities, plus anything the reader has opened
+  const revealed = new Set(nodes.filter((n) => n.key).map((n) => n.id));
+  let showAll = false;
+  let filters = null;
+  function refreshVisible() {
+    const year = (d) => d?.slice(0, 4);
+    const filtering = filters && (filters.from || filters.to || filters.statuses.size < 5 || filters.types.size < 8);
+    const passing = edges.filter((e) => !filtering || (filters.statuses.has(e.status)
+      && (!e.date || ((!filters.from || year(e.date) >= filters.from) && (!filters.to || year(e.date) <= filters.to)))));
+    const linked = new Set(passing.flatMap((e) => [e.from, e.to]));
+    const shown = new Set(nodes.filter((n) => (filtering ? linked.has(n.id) && filters.types.has(n.type) : showAll || revealed.has(n.id))).map((n) => n.id));
+    renderer.setVisible(shown, new Set(passing.filter((e) => shown.has(e.from) && shown.has(e.to)).map((e) => e.id)));
+    camera.refresh();
+  }
+  function reveal(id) {
+    revealed.add(id);
+    for (const other of getDirectConnections(id).neighborIds) revealed.add(other);
+    refreshVisible();
+  }
+
   function focusEntityInCamera(entityId) {
+    reveal(entityId);
     const pos = renderer.getNodePosition(entityId);
     if (!pos) return;
     camera.flyTo(pos);
@@ -96,6 +121,7 @@ function init() {
 
   // 5. Independent floating / snapped information windows
   windowManager = createWindowManager({
+    getLeftReserve: () => research?.width() ?? 0,
     onLayoutChange: () => camera.refresh(),
     windowsLayerEl,
     snapPreviewEl,
@@ -130,6 +156,7 @@ function init() {
     camera,
     onSelectEntity(entityId) {
       hintEl?.classList.add('is-hidden');
+      reveal(entityId);
       windowManager.openEntity(entityId).then(() => keepHighlight(entityId));
     },
   });
@@ -152,14 +179,28 @@ function init() {
   });
 
   // 8. Wrap the layout around the sphere and start the intro
-  setExtent(getGraphBounds());
-  camera.refresh();
+  research = createResearch({
+    panelEl: document.getElementById('research-panel'),
+    toggleEl: document.getElementById('btn-research'),
+    onToggle: () => { windowManager.relayout(); camera.refresh(); },
+    onShowAll() { showAll = !showAll; refreshVisible(); return showAll; },
+    onFilter(next) { filters = next; refreshVisible(); },
+    onPick(claim) {
+      reveal(claim.object);
+      windowManager.openEntity(claim.object).then(() => { keepHighlight(claim.object); focusEntityInCamera(claim.object); });
+    },
+  });
+  research.start();
+  refreshVisible();
 
   // 9. Minimal HUD controls
   btnZoomIn.addEventListener('click', () => camera.zoomBy(1.24));
   btnZoomOut.addEventListener('click', () => camera.zoomBy(1 / 1.24));
   btnResetView.addEventListener('click', () => {
     camera.reset();
+    revealed.clear();
+    for (const n of nodes) if (n.key) revealed.add(n.id);
+    refreshVisible();
   });
 
   btnToggleLabels.addEventListener('click', () => {

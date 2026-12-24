@@ -1,131 +1,57 @@
-/**
- * Decoupled Data Provider
- *
- * Isolates the rest of the application from where entity data and
- * relationships originate. Currently backed by local sample data; later,
- * Wikipedia/Wikidata fetchers can be plugged in behind these exact methods
- * without changing the renderer, camera, or window manager.
- */
+/** Turns the built dataset into what the graph and panels need. */
+import { DATASET } from './dataset.js';
 
-import { ENTITIES, ENTITY_TYPES } from './entities.js';
-import { RELATIONSHIPS } from './relationships.js';
+export const ENTITY_TYPES = {
+  company: { label: 'Company', color: '#55D6E8' }, person: { label: 'Person', color: '#edf1f8' },
+  regulator: { label: 'Authority', color: '#ffb05c' }, court: { label: 'Court', color: '#A99AFF' },
+  research: { label: 'Research', color: '#78dec9' }, technology: { label: 'Technology', color: '#ff7d7d' },
+  legal: { label: 'Legal matter', color: '#e2c26b' }, consequence: { label: 'Consequence', color: '#9fd46b' },
+};
+export const STATUS_LABELS = { allegation: 'Allegation', finding: 'Official finding', admission: 'Admission', judgment: 'Court judgment', reported: 'Reported' };
+export const { issue, entities, claims } = DATASET;
+const byId = new Map(entities.map((e) => [e.id, e]));
+const sourceById = new Map(DATASET.sources.map((s) => [s.id, s]));
+const degree = (id) => claims.filter((c) => c.subject === id || c.object === id).length;
+const light = (e) => ({ id: e.id, label: e.name, type: e.type, typeMeta: ENTITY_TYPES[e.type], subtitle: ENTITY_TYPES[e.type].label, brief: e.description, cluster: e.cluster, key: e.key, tier: degree(e.id) > 7 ? 1 : e.key ? 2 : 3 });
 
-const entityById = new Map(ENTITIES.map((entity) => [entity.id, entity]));
-const detailsCache = new Map();
+export const getGraphOverview = () => ({
+  nodes: entities.map(light),
+  edges: claims.map((c) => ({ id: c.id, from: c.subject, to: c.object, label: c.predicate, category: c.status === 'allegation' || c.status === 'reported' ? 'business' : 'affiliation', status: c.status, date: c.date })),
+});
 
-/**
- * Returns lightweight graph metadata suitable for initial rendering
- * (without pulling full article details into every tile).
- */
-export function getGraphOverview() {
-  const nodes = ENTITIES.map(({ id, label, type, subtitle, brief, tier }) => ({
-    id,
-    label,
-    type,
-    typeMeta: ENTITY_TYPES[type] || ENTITY_TYPES.league,
-    subtitle,
-    brief,
-    tier,
-  }));
-
-  const edges = RELATIONSHIPS.map((rel) => ({ ...rel }));
-  return { nodes, edges, entityTypes: ENTITY_TYPES };
-}
-
-/**
- * Lazily retrieves full entity details and its direct relationships,
- * caching the result in memory to mimic future API caching.
- */
 export async function getEntityDetails(id) {
-  if (detailsCache.has(id)) {
-    return detailsCache.get(id);
-  }
-
-  const entity = entityById.get(id);
-  if (!entity) return null;
-
-  const relationships = RELATIONSHIPS.filter(
-    (rel) => rel.from === id || rel.to === id
-  ).map((rel) => {
-    const isOutgoing = rel.from === id;
-    const otherId = isOutgoing ? rel.to : rel.from;
-    const other = entityById.get(otherId);
-    return {
-      id: rel.id,
-      direction: isOutgoing ? 'outgoing' : 'incoming',
-      label: rel.label,
-      category: rel.category,
-      source: rel.source,
-      target: other
-        ? {
-            id: other.id,
-            label: other.label,
-            type: other.type,
-            typeMeta: ENTITY_TYPES[other.type],
-            subtitle: other.subtitle,
-          }
-        : null,
-    };
-  });
-
-  const payload = {
-    id: entity.id,
-    label: entity.label,
-    type: entity.type,
-    typeMeta: ENTITY_TYPES[entity.type],
-    subtitle: entity.subtitle,
-    brief: entity.brief,
-    summary: entity.details.summary,
-    facts: entity.details.facts,
-    sources: entity.details.sources,
-    relationships,
+  const e = byId.get(id);
+  if (!e) return null;
+  const mine = claims.filter((c) => c.subject === id || c.object === id).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+  return {
+    ...light(e),
+    summary: e.description,
+    facts: [
+      { label: 'Wikidata', value: e.wikidata ?? 'Not yet verified' },
+      { label: 'Also known as', value: e.aliases.join(', ') || '—' },
+    ],
+    sources: [...new Set(mine.map((c) => c.source))].map((s) => ({ title: sourceById.get(s).title, kind: sourceById.get(s).publisher, url: sourceById.get(s).url })),
+    relationships: mine.map((c) => ({
+      ...c,
+      direction: c.subject === id ? 'outgoing' : 'incoming',
+      statement: `${byId.get(c.subject).name} ${c.predicate} ${byId.get(c.object).name}`,
+      target: light(byId.get(c.subject === id ? c.object : c.subject)),
+      source: sourceById.get(c.source),
+    })),
   };
-
-  detailsCache.set(id, payload);
-  return payload;
 }
 
-/**
- * Lightweight local search across entity names, subtitles, types, and briefs.
- */
 export function searchEntities(query) {
   const q = query.trim().toLowerCase();
-  if (!q) return [];
-
-  return ENTITIES.filter((entity) => {
-    const typeLabel = ENTITY_TYPES[entity.type]?.label || '';
-    return (
-      entity.label.toLowerCase().includes(q) ||
-      entity.subtitle.toLowerCase().includes(q) ||
-      entity.brief.toLowerCase().includes(q) ||
-      typeLabel.toLowerCase().includes(q)
-    );
-  }).map(({ id, label, type, subtitle, brief }) => ({
-    id,
-    label,
-    type,
-    typeMeta: ENTITY_TYPES[type],
-    subtitle,
-    brief,
-  }));
+  return q ? entities.filter((e) => [e.name, ...e.aliases, e.description, e.type].join(' ').toLowerCase().includes(q)).map(light) : [];
 }
 
-/**
- * Returns direct neighbor node IDs and connecting edge IDs for a given entity.
- */
 export function getDirectConnections(id) {
-  const neighborIds = new Set();
-  const edgeIds = new Set();
-
-  for (const rel of RELATIONSHIPS) {
-    if (rel.from === id) {
-      neighborIds.add(rel.to);
-      edgeIds.add(rel.id);
-    } else if (rel.to === id) {
-      neighborIds.add(rel.from);
-      edgeIds.add(rel.id);
-    }
+  const neighborIds = new Set(), edgeIds = new Set();
+  for (const c of claims) {
+    if (c.subject !== id && c.object !== id) continue;
+    neighborIds.add(c.subject === id ? c.object : c.subject);
+    edgeIds.add(c.id);
   }
-
   return { neighborIds, edgeIds };
 }

@@ -1400,3 +1400,31 @@ details.win-section > summary { cursor: pointer; }
 #viewport .edge-label { display: none; }
 #viewport .edge-label.is-active, #viewport.labels-all .edge-label { display: block; opacity: 1; }
 .hud-btn[aria-pressed='true'] { color: #ffd9a0; }
+
+/* Research panel */
+.research-panel { position: fixed; left: 0; top: 0; bottom: 0; width: 320px; box-sizing: border-box; padding: 76px 18px 76px; overflow-y: auto; z-index: calc(var(--z-hud) - 1); pointer-events: auto; background: rgba(12, 10, 16, 0.94); border-right: 1px solid rgba(255, 217, 160, 0.22); font-size: 13px; line-height: 1.55; color: #d9d4cc; }
+.research-panel[hidden] { display: none; }
+.research-panel h2 { font-size: 19px; margin: 0 0 10px; color: #fff; }
+.research-panel h3 { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #ffd9a0; margin: 18px 0 6px; }
+.research-panel label { display: block; }
+.research-tabs { display: flex; gap: 14px; margin-bottom: 8px; border-bottom: 1px solid #333; }
+.research-tabs button { background: none; border: 0; padding: 6px 0; color: #999; cursor: pointer; font: inherit; }
+.research-tabs .is-active { color: #ffd9a0; box-shadow: inset 0 -2px #ffd9a0; }
+.research-btn, .year { background: none; color: inherit; border: 1px solid rgba(255, 217, 160, 0.4); border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+.year { width: 90px; margin-right: 8px; }
+.research-note { color: #8d8880; font-size: 12px; }
+.timeline-item { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid rgba(255, 217, 160, 0.4); padding: 6px 0 10px 12px; color: inherit; font: inherit; cursor: pointer; }
+.timeline-item:hover { background: rgba(255, 217, 160, 0.08); }
+.timeline-item > * { display: block; }
+.timeline-item time { font-family: ui-monospace, monospace; font-size: 11px; color: #ffd9a0; }
+.timeline-item small { color: #8d8880; }
+.cluster-label { position: absolute; transform: translate(-50%, -50%); transform-origin: 0 0; font: 600 15px ui-monospace, monospace; letter-spacing: 0.3em; text-transform: uppercase; white-space: nowrap; color: rgba(255, 217, 160, 0.4); pointer-events: none; }
+.entity-tile[hidden], .edge-label[hidden] { display: none !important; }
+.claim { border-bottom: 1px solid rgba(255, 217, 160, 0.2); padding: 8px 0; }
+.claim summary { cursor: pointer; font-size: 13px; }
+.claim .status { display: inline-block; margin: 4px 0 0 6px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 6px; border: 1px solid currentColor; border-radius: 3px; color: #b9b4ac; }
+.claim .status-judgment { color: #9fd46b; } .claim .status-admission { color: #55d6e8; } .claim .status-allegation { color: #ffb05c; }
+.claim dl { display: grid; grid-template-columns: 72px 1fr; gap: 4px 8px; font-size: 12px; margin: 10px 0; }
+.claim dt { color: #8d8880; } .claim dd { margin: 0; overflow-wrap: anywhere; }
+.info-window a { color: #ffd9a0; }
+.claim .relation-chip { width: auto; font-size: 12px; color: #ffd9a0; cursor: pointer; padding: 4px 0; }

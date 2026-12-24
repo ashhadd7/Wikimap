@@ -1,12 +1,6 @@
 /** Sphere maths. view = { yaw, pitch, cx, cy, r } */
-let extent = { x: 0, y: 0, w: 1, h: 1 };
-export function setExtent(b) {
-  extent = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, w: (b.maxX - b.minX) / 2, h: (b.maxY - b.minY) / 2 };
-}
-/** Layout position -> unit vector: neighbours stay neighbours, spread around the globe. */
-export function toSphere({ x, y }) {
-  const lon = ((x - extent.x) / extent.w) * 2.4;
-  const lat = ((y - extent.y) / extent.h) * 1.0;
+/** Layout position { lon, lat } -> unit vector. */
+export function toSphere({ lon, lat }) {
   return { lon, lat, v: [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)] };
 }
 export function project([x, y, z], view) {

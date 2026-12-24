@@ -7,7 +7,7 @@
  * toggle lightweight CSS classes.
  */
 
-import { NODE_POSITIONS, EDGE_CURVES } from './layout.js';
+import { CLUSTERS } from './layout.js';
 
 import { project, toSphere } from '../navigation/ball.js';
 
@@ -19,47 +19,6 @@ function createSvgElement(tag, attrs = {}) {
     el.setAttribute(key, String(value));
   }
   return el;
-}
-
-/**
- * Computes a gentle quadratic Bezier curve and its exact midpoint (t = 0.5)
- * between two world coordinates.
- */
-function buildEdgeGeometry(fromPos, toPos, bend = 0) {
-  const dx = toPos.x - fromPos.x;
-  const dy = toPos.y - fromPos.y;
-  const dist = Math.hypot(dx, dy) || 1;
-
-  // Unit perpendicular vector for subtle edge separation
-  const nx = -dy / dist;
-  const ny = dx / dist;
-
-  const midX = (fromPos.x + toPos.x) / 2;
-  const midY = (fromPos.y + toPos.y) / 2;
-
-  const ctrlX = midX + nx * bend;
-  const ctrlY = midY + ny * bend;
-
-  // Point on quadratic Bezier at t = 0.5
-  const labelX = 0.25 * fromPos.x + 0.5 * ctrlX + 0.25 * toPos.x;
-  const labelY = 0.25 * fromPos.y + 0.5 * ctrlY + 0.25 * toPos.y;
-
-  const d =
-    bend === 0
-      ? `M ${fromPos.x} ${fromPos.y} L ${toPos.x} ${toPos.y}`
-      : `M ${fromPos.x} ${fromPos.y} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${toPos.x} ${toPos.y}`;
-
-  // Points along the curve, so it can be bent over the ball each frame
-  const points = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16;
-    const a = (1 - t) ** 2;
-    const b = 2 * (1 - t) * t;
-    const c = t * t;
-    points.push([a * fromPos.x + b * ctrlX + c * toPos.x, a * fromPos.y + b * ctrlY + c * toPos.y]);
-  }
-
-  return { d, labelX, labelY, points };
 }
 
 export function createGraphRenderer({
@@ -74,6 +33,9 @@ export function createGraphRenderer({
   const labelEls = new Map();
   const nodePositions = new Map();
   const curves = [];
+  const clusterEls = [];
+  let shownNodes = null;
+  let shownEdges = null;
   let grid = null;
   let limb = null;
 
@@ -92,15 +54,7 @@ export function createGraphRenderer({
     const labelFragment = document.createDocumentFragment();
 
     for (const edge of edges) {
-      const fromPos = NODE_POSITIONS[edge.from];
-      const toPos = NODE_POSITIONS[edge.to];
-      if (!fromPos || !toPos) continue;
-
-      const bend = EDGE_CURVES[edge.id] ?? 0;
-      const { d, labelX, labelY, points } = buildEdgeGeometry(fromPos, toPos, bend);
-
       const path = createSvgElement('path', {
-        d,
         class: SECONDARY_CATEGORIES.has(edge.category)
           ? 'graph-edge is-secondary'
           : 'graph-edge',
@@ -111,13 +65,13 @@ export function createGraphRenderer({
 
       edgesGroupEl.appendChild(path);
       edgeEls.set(edge.id, path);
-      curves.push({ path, edgeId: edge.id, from: edge.from, to: edge.to });
+      const pair = [edge.from, edge.to].sort().join('|');
+      const nth = curves.filter((x) => x.pair === pair).length;
+      curves.push({ path, pair, at: 0.5 + [0, -0.16, 0.16, -0.3][nth % 4], edgeId: edge.id, from: edge.from, to: edge.to });
 
       const labelEl = document.createElement('span');
       labelEl.className = 'edge-label';
       labelEl.textContent = edge.label;
-      labelEl.style.left = `${labelX.toFixed(1)}px`;
-      labelEl.style.top = `${labelY.toFixed(1)}px`;
       labelEl.dataset.edgeId = edge.id;
       labelFragment.appendChild(labelEl);
       labelEls.set(edge.id, labelEl);
@@ -129,7 +83,7 @@ export function createGraphRenderer({
     const nodeFragment = document.createDocumentFragment();
 
     for (const node of nodes) {
-      const pos = NODE_POSITIONS[node.id] || { x: 0, y: 0 };
+      const pos = node.position;
       nodePositions.set(node.id, pos);
 
       const btn = document.createElement('button');
@@ -139,8 +93,6 @@ export function createGraphRenderer({
       btn.dataset.entityId = node.id;
       btn.dataset.tier = String(node.tier);
       btn.dataset.entityType = node.type;
-      btn.style.left = `${pos.x}px`;
-      btn.style.top = `${pos.y}px`;
       btn.style.setProperty('--entity-color', node.typeMeta.color);
       btn.setAttribute('aria-label', `${node.label} — ${node.typeMeta.label}. ${node.brief}`);
 
@@ -167,6 +119,14 @@ export function createGraphRenderer({
     }
 
     nodesLayerEl.appendChild(nodeFragment);
+    for (const cluster of Object.values(CLUSTERS)) {
+      const name = document.createElement('span');
+      name.className = 'cluster-label';
+      name.textContent = cluster.label;
+      edgeLabelsEl.appendChild(name);
+      // Heading sits just above its group
+      clusterEls.push({ name, v: toSphere({ lon: cluster.lon, lat: cluster.head }).v });
+    }
   }
 
   function place(el, p, view) {
@@ -205,6 +165,14 @@ export function createGraphRenderer({
     }),
   ];
 
+  function setVisible(nodeIds, edgeIds) {
+    shownNodes = nodeIds;
+    shownEdges = edgeIds;
+    for (const [id, el] of nodeEls) el.hidden = !nodeIds.has(id);
+    for (const [id, el] of edgeEls) el.style.display = edgeIds.has(id) ? '' : 'none';
+    for (const [id, el] of labelEls) el.hidden = !edgeIds.has(id);
+  }
+
   function update(view) {
     const vec = new Map();
     for (const [id, el] of nodeEls) {
@@ -214,15 +182,16 @@ export function createGraphRenderer({
       place(el, p, view);
       el.style.zIndex = Math.round(p.z * 100);
     }
-    for (const { path, edgeId, from, to } of curves) {
+    for (const { path, edgeId, from, to, at } of curves) {
       const a = vec.get(from);
       const b = vec.get(to);
       const mix = (t) => unit(a.map((n, i) => n * (1 - t) + b[i] * t));
       path.setAttribute('d', trace(Array.from({ length: 21 }, (_, i) => mix(i / 20)), view));
       const label = labelEls.get(edgeId);
-      const p = project(mix(0.5), view);
+      const p = project(mix(at), view);
       place(label, p, view);
     }
+    for (const { name, v } of clusterEls) place(name, project(v, view), view);
     grid.setAttribute('d', gridLines.map((g) => trace(g, view)).join(''));
     limb.setAttribute('cx', view.cx);
     limb.setAttribute('cy', view.cy);
@@ -260,7 +229,8 @@ export function createGraphRenderer({
     }
 
     for (const [id, el] of labelEls) {
-      const active = edgeIds.has(id);
+      // Busy hubs would be buried in names, so these stay in the panel
+      const active = edgeIds.has(id) && edgeIds.size <= 8;
       el.classList.toggle('is-active', active);
       el.classList.toggle('is-dimmed', !active);
     }
@@ -284,6 +254,7 @@ export function createGraphRenderer({
 
   return {
     render,
+    setVisible,
     update,
     setHighlight,
     setSelectedEntities,

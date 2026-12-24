@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wikimap — Toronto Raptors 2018–19 Knowledge Graph</title>
+  <title>Wikimap — Volkswagen Dieselgate evidence map</title>
   <meta
     name="description"
-    content="An interactive spatial knowledge graph exploring the people, ownership, venues, and milestones of the Toronto Raptors' 2018–19 NBA Championship season."
+    content="Explore the Volkswagen diesel emissions scandal through connected people, organisations and events, with evidence for each claim."
   />
   <link
     rel="icon"
@@ -30,7 +30,7 @@
 
   <!-- Interactive spatial viewport (shared camera transform lives inside) -->
   <main id="viewport" data-zoom-tier="mid" aria-label="Interactive knowledge graph canvas">
-    <h1 class="sr-only">Wikimap — Toronto Raptors 2018–19 Interactive Knowledge Graph</h1>
+    <h1 class="sr-only">Wikimap — Volkswagen Dieselgate evidence map</h1>
 
     <!-- Single GPU-composited world layer moved via translate3d + scale -->
     <div id="world">
@@ -87,7 +87,7 @@
       <span class="brand-name">Wikimap</span>
     </div>
     <span class="brand-divider" aria-hidden="true"></span>
-    <span class="brand-dataset">Toronto Raptors · 2018–19</span>
+    <span class="brand-dataset">Dieselgate</span>
   </header>
 
   <!-- Floating quick search control -->
@@ -114,6 +114,8 @@
 
   <!-- Bottom-left compact camera controls -->
   <div class="hud-controls" role="group" aria-label="Map navigation controls">
+    <button id="btn-research" class="hud-btn hud-btn-wide" type="button" aria-pressed="true">Research</button>
+    <span class="hud-sep" aria-hidden="true"></span>
     <button id="btn-zoom-out" class="hud-btn" type="button" title="Zoom out (−)" aria-label="Zoom out">
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="M3.5 8H12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -139,6 +141,8 @@
   <p id="hud-hint" class="hud-hint" aria-hidden="true">
     Drag to pan · Scroll to zoom · Click a tile
   </p>
+
+  <aside id="research-panel" class="research-panel" aria-label="Research overview" hidden></aside>
 
   <!-- Floating / docked information windows layer -->
   <div id="windows-layer" class="windows-layer" aria-live="polite">

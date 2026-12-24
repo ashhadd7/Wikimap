@@ -71,6 +71,7 @@ export function createWindowManager({
   onWindowClosed,
   onOpenEntitiesChange,
   onLayoutChange,
+  getLeftReserve = () => 0,
 }) {
   const SIDES = ['left', 'right'];
   const collapsed = { left: false, right: false };
@@ -118,6 +119,10 @@ export function createWindowManager({
     // With panels on both sides, leave room for the sphere between them
     if (dockWidth === Infinity && docked(other).length && !collapsed[other]) {
       w = Math.min(w, Math.max(MIN_WIDTH, (vw - vh * 0.92 - 40) / 2));
+    }
+    const reserve = getLeftReserve();
+    if (dockWidth === Infinity && side === 'right' && reserve && !docked('left').length) {
+      w = Math.min(w, Math.max(MIN_WIDTH, vw - reserve - vh * 0.92 - 40));
     }
     const x = side === 'left' ? 0 : vw - w;
     const half = Math.floor(vh / 2);
@@ -327,35 +332,30 @@ export function createWindowManager({
       )
       .join('');
 
+    // Each claim opens to show its evidence without leaving the graph
+    const labels = { allegation: 'Allegation', finding: 'Official finding', admission: 'Admission', judgment: 'Court judgment', reported: 'Reported' };
     const relationsHtml = data.relationships
-      .filter((rel) => rel.target)
-      .map((rel) => {
-        const arrow = rel.direction === 'outgoing' ? '→' : '←';
-        return `
-        <button
-          type="button"
-          class="relation-chip"
-          data-target-id="${escapeHtml(rel.target.id)}"
-          title="Source: ${escapeHtml(rel.source)}"
-        >
-          <span class="relation-arrow" aria-hidden="true">${arrow}</span>
-          <span class="relation-target">
-            <span class="type-dot" style="background:${rel.target.typeMeta.color}"></span>
-            <span>${escapeHtml(rel.target.label)}</span>
-          </span>
-          <span class="relation-label">${escapeHtml(rel.label)}</span>
-        </button>`;
-      })
+      .map((rel) => `
+        <details class="claim">
+          <summary><span class="claim-text">${escapeHtml(rel.statement)}</span>
+            <span class="status status-${rel.status}">${labels[rel.status]}${rel.unresolved ? ' · unresolved' : ''}</span></summary>
+          <dl>
+            <dt>Event date</dt><dd>${escapeHtml(rel.date ?? 'Not dated')}</dd>
+            ${rel.money ? `<dt>Amount</dt><dd>${new Intl.NumberFormat('en', { style: 'currency', currency: rel.money.currency, notation: 'compact', maximumFractionDigits: 3 }).format(rel.money.amount)} (${rel.money.stage})${rel.money.partOf || rel.money.sameAs ? '. Part of or same as another figure: do not add together' : ''}${rel.money.note ? `. ${escapeHtml(rel.money.note)}` : ''}</dd>` : ''}
+            <dt>Source</dt><dd><a href="${escapeHtml(rel.source.url)}" target="_blank" rel="noopener">${escapeHtml(rel.source.title)}</a><br>${escapeHtml(rel.source.publisher)} · ${escapeHtml(rel.source.published ?? 'undated')}${rel.source.kind === 'secondary' ? ' · secondary reporting' : ''}</dd>
+            <dt>Where</dt><dd>${escapeHtml(rel.locator)}</dd>
+            <dt>Checked</dt><dd>${rel.source.read === 'full page' ? 'Full page read' : 'Search excerpt only: open the source to confirm'}</dd>
+            ${rel.excerpt ? `<dt>Passage</dt><dd>“${escapeHtml(rel.excerpt)}”</dd>` : ''}
+            ${rel.note ? `<dt>Note</dt><dd>${escapeHtml(rel.note)}</dd>` : ''}
+            ${rel.conflictsWith ? '<dt>Conflict</dt><dd>Another account disagrees; both are listed.</dd>' : ''}
+            ${(rel.documents ?? []).map((d) => `<dt>Document</dt><dd><a href="${escapeHtml(d.url)}" target="_blank" rel="noopener">${escapeHtml(d.title)}</a></dd>`).join('')}
+          </dl>
+          <button type="button" class="relation-chip" data-target-id="${escapeHtml(rel.target.id)}">Go to ${escapeHtml(rel.target.label)} →</button>
+        </details>`)
       .join('');
 
     const sourcesHtml = data.sources
-      .map(
-        (src) => `
-        <li class="win-source-item">
-          <span>${escapeHtml(src.title)}</span>
-          <span class="win-source-kind">${escapeHtml(src.kind)}</span>
-        </li>`
-      )
+      .map((src) => `<li class="win-source-item"><a href="${escapeHtml(src.url)}" target="_blank" rel="noopener">${escapeHtml(src.title)}</a> · ${escapeHtml(src.kind)}</li>`)
       .join('');
 
     return `
@@ -371,7 +371,7 @@ export function createWindowManager({
         <div class="win-facts">${factsHtml}</div>
       </details>
 
-      <details class="win-section" open><summary class="win-section-title">Direct connections (${data.relationships.length})</summary>
+      <details class="win-section" open><summary class="win-section-title">Claims and evidence (${data.relationships.length})</summary>
         <div class="win-relations">${relationsHtml}</div>
       </details>
 
@@ -742,6 +742,7 @@ export function createWindowManager({
   window.addEventListener('resize', handleViewportResize, { passive: true });
 
   return {
+    relayout: () => syncDrawer(),
     openEntity,
     closeWindow,
     setHighlightedEntity,
